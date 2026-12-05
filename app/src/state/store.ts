@@ -1,13 +1,11 @@
 import { create } from 'zustand';
 import {
   addEdge,
-  applyEdgeChanges,
-  applyNodeChanges,
   type Connection,
   type Edge,
-  type EdgeChange,
+  type EdgeChangeset,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
 } from '@xyflow/react';
 import { machineDef } from '../machines/registry';
 import type { Blueprint, BlueprintMeta } from '../blueprint/types';
@@ -35,8 +33,8 @@ interface FactoryState {
   canUndo: boolean;
   canRedo: boolean;
 
-  onNodesChange: (changes: NodeChange<MachineNodeType>[]) => void;
-  onEdgesChange: (changes: EdgeChange[]) => void;
+  onNodesChange: (changes: NodeChangeset<MachineNodeType>) => void;
+  onEdgesChange: (changes: EdgeChangeset<Edge>) => void;
   onConnect: (conn: Connection) => void;
   addMachine: (machineType: string, position: { x: number; y: number }) => void;
   addMachineAuto: (machineType: string) => void;
@@ -107,14 +105,15 @@ export const useFactoryStore = create<FactoryState>((set, get) => {
     canUndo: false,
     canRedo: false,
 
+    // React Flow 13 passes a changeset (not an array); it applies itself via `applyTo`.
     onNodesChange: (changes) => {
       // Node removal via keyboard is a semantic change; drags/selections are not.
-      if (changes.some((c) => c.type === 'remove')) checkpoint();
-      set({ nodes: applyNodeChanges(changes, get().nodes) });
+      if (changes.getByType('remove').length > 0) checkpoint();
+      set({ nodes: changes.applyTo(get().nodes) });
     },
     onEdgesChange: (changes) => {
-      if (changes.some((c) => c.type === 'remove')) checkpoint();
-      set({ edges: applyEdgeChanges(changes, get().edges) });
+      if (changes.getByType('remove').length > 0) checkpoint();
+      set({ edges: changes.applyTo(get().edges) });
     },
 
     onConnect: (conn) => {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useFactoryStore } from './store';
+import { EdgeChangeset, NodeChangeset, type Edge } from '@xyflow/react';
+import { useFactoryStore, type MachineNodeType } from './store';
 import { EXAMPLE_BLUEPRINT } from '../blueprint/example';
 
 // The store is a module singleton — reset to the example blueprint between tests. Each
@@ -75,5 +76,59 @@ describe('factory store: node actions + undo/redo', () => {
     useFactoryStore.getState().undo();
     now = useFactoryStore.getState().nodes.find((n) => n.id === agent.id)!;
     expect(now.data.config.maxTurns).toBe(8);
+  });
+});
+
+// React Flow 13 hands the change handlers a NodeChangeset / EdgeChangeset (not an array).
+// Only removals are semantic changes that earn an undo checkpoint; drags and selections are not.
+describe('factory store: canvas change handlers (React Flow changesets)', () => {
+  beforeEach(() => {
+    reset();
+    for (let i = 0; i < 60 && useFactoryStore.getState().canUndo; i++)
+      useFactoryStore.getState().undo();
+  });
+
+  it('a node removal removes the node and makes undo available', () => {
+    const st = useFactoryStore.getState();
+    expect(st.canUndo).toBe(false);
+    const target = st.nodes[0];
+    st.onNodesChange(new NodeChangeset<MachineNodeType>([{ type: 'remove', id: target.id }]));
+    const after = useFactoryStore.getState();
+    expect(after.nodes.some((n) => n.id === target.id)).toBe(false);
+    expect(after.nodes.length).toBe(st.nodes.length - 1);
+    expect(after.canUndo).toBe(true);
+    after.undo();
+    expect(useFactoryStore.getState().nodes.some((n) => n.id === target.id)).toBe(true);
+  });
+
+  it('an edge removal removes the edge and makes undo available', () => {
+    const st = useFactoryStore.getState();
+    expect(st.canUndo).toBe(false);
+    const target = st.edges[0];
+    st.onEdgesChange(new EdgeChangeset<Edge>([{ type: 'remove', id: target.id }]));
+    const after = useFactoryStore.getState();
+    expect(after.edges.some((e) => e.id === target.id)).toBe(false);
+    expect(after.edges.length).toBe(st.edges.length - 1);
+    expect(after.canUndo).toBe(true);
+  });
+
+  it('position and selection changes apply without creating a checkpoint', () => {
+    const st = useFactoryStore.getState();
+    expect(st.canUndo).toBe(false);
+    const node = st.nodes[0];
+    const edge = st.edges[0];
+    st.onNodesChange(
+      new NodeChangeset<MachineNodeType>([
+        { type: 'position', id: node.id, position: { x: 999, y: 777 } },
+        { type: 'select', id: node.id, selected: true },
+      ]),
+    );
+    st.onEdgesChange(new EdgeChangeset<Edge>([{ type: 'select', id: edge.id, selected: true }]));
+    const after = useFactoryStore.getState();
+    const moved = after.nodes.find((n) => n.id === node.id)!;
+    expect(moved.position).toEqual({ x: 999, y: 777 });
+    expect(moved.selected).toBe(true);
+    expect(after.edges.find((e) => e.id === edge.id)!.selected).toBe(true);
+    expect(after.canUndo).toBe(false);
   });
 });
