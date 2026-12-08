@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/bamr87/gitorio/compare/v0.3.0...v0.4.0) (2026-12-08)
+
+
+### Added
+
+* **assist:** adopt the fleet page bridge (kit v0.1.1) ([23c7fd5](https://github.com/bamr87/gitorio/commit/23c7fd59411828cda97fa7b761d63dd13f65074c))
+* **assist:** mount the page bridge in the app shell ([1cc9840](https://github.com/bamr87/gitorio/commit/1cc98409412d70f191981409c0cd1aaf9b7c8d90))
+
+
+### Fixed
+
+* **canvas:** migrate the factory store to @xyflow/react 13 changesets ([3540907](https://github.com/bamr87/gitorio/commit/3540907e723e2f2c0f1b8d2036d0cbd77e1cd003))
+* **canvas:** migrate the factory store to @xyflow/react 13 changesets ([f5d3b71](https://github.com/bamr87/gitorio/commit/f5d3b719ae6c050e6a6e175d6aea73eaeb69171b))
+* **deps:** resync app lockfile with typescript-eslint 8.73's @typescript/native peer ([9892129](https://github.com/bamr87/gitorio/commit/9892129a5ec5e9c73e7af264069d151192578cf7))
+
 ## [0.3.0](https://github.com/bamr87/gitorio/compare/v0.2.2...v0.3.0) (2026-11-18)
 
 
