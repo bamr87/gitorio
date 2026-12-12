@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1](https://github.com/bamr87/gitorio/compare/v0.4.0...v0.4.1) (2026-12-12)
+
+
+### Fixed
+
+* **deps:** restore the @typescript/native entries npm 10 needs in app/package-lock.json ([fbdebc7](https://github.com/bamr87/gitorio/commit/fbdebc77c5cbcc96629b11bbff18a9e0e54c4e95))
+* **deps:** restore the @typescript/native entries npm 10 needs in app/package-lock.json ([76f0a77](https://github.com/bamr87/gitorio/commit/76f0a77859e1a42361b90dacec060c0a24a96c8d))
+* **deps:** restore the @typescript/native entries npm 10 needs in app/package-lock.json ([612eec5](https://github.com/bamr87/gitorio/commit/612eec5825f154a5b12f0a5d080235f7b5dd0f92))
+
 ## [0.4.0](https://github.com/bamr87/gitorio/compare/v0.3.0...v0.4.0) (2026-12-08)
 
 
