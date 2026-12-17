@@ -17,3 +17,4 @@ This directory records decisions for gitorio that are hard to reverse: the stack
 | ID | Title | Status |
 | --- | --- | --- |
 | 0001 | [Record architecture decisions](0001-record-architecture-decisions.md) | accepted |
+| 0002 | [Self-host PostHog on the local XE server for Gitorio's browser UI](0002-posthog-self-hosted-on-xe.md) | proposed |

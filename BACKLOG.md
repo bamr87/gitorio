@@ -28,6 +28,7 @@ Not to be confused with `.factory/backlog.yml` — that is the *product's* conte
 
 ## Open
 
+- **BL-20261217-01** — *feature, low* — Self-host PostHog on the local XE server for Gitorio's browser UI analytics, session replay and errors (planned feature GITORIO-016, proposed ADR 0002). Planning only; implementation waits on epic #209 tasks #210–#216 and Amr's approval for any XE deploy. _Surfaced in:_ Amr's 2026-12-16 request; bamr87/gitorio#209.
 - **BL-20261116-06** — *test-gap, low* — `verify/scenarios/smoke-home.yml` references the placeholder feature id `TODO-001`; point it at GITORIO-001 so the UI feature counts as covered. _Surfaced in:_ deep dive cycle 1 day 17, bamr87/gitorio#180.
 - **BL-20261116-05** — *tech-debt, low* — Clear the 3 `react-hooks/exhaustive-deps` lint warnings in `MonitorPanel.tsx` and `state/diagnostics.ts`. _Surfaced in:_ deep dive cycle 1 day 17, bamr87/gitorio#181.
 - **BL-20261116-04** — *feature, med* — Mount the fleet feedback widget (`<fleet-feedback>`, UPS-FB-01 / UPS-FE-13); the scripts are already in `app/public/`. _Surfaced in:_ deep dive cycle 1 day 17, bamr87/gitorio#182.
