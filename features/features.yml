@@ -152,3 +152,12 @@ features:
     surface: docs
     link: "docs/constitution.md"
     docs: "PRD.md"
+  - id: GITORIO-016
+    title: "Self-hosted PostHog browser analytics, session replay and errors"
+    description: "Planned: optional posthog-js analytics, session replay and browser error tracking for Gitorio's browser UI, sent to self-hosted PostHog on the local XE server. No LLM tracing or bot feature flags; agent and CI telemetry stays in Phoenix and ELK. Tracked by epic #209."
+    implemented: false
+    status: planned
+    prd: [TBD]
+    surface: ui
+    link: "app/src"
+    docs: "docs/adr/0002-posthog-self-hosted-on-xe.md"

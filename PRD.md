@@ -74,12 +74,13 @@ Every user-facing capability has a stable id in the feature catalog [`features/f
 | [GITORIO-013](features/features.yml) | Plugin SDK: node types, engine adapters, config-driven behavior | planned | [`app/src/machines`](app/src/machines) · [`docs/proposals/redesign-harness-studio.md`](docs/proposals/redesign-harness-studio.md) | FR11, FR12 |
 | [GITORIO-014](features/features.yml) | Community release 1.0 | planned | [`release-please-config.json`](release-please-config.json) · [`docs/proposals/redesign-harness-studio.md`](docs/proposals/redesign-harness-studio.md) | NFR6, NFR7 |
 | [GITORIO-015](features/features.yml) | Constitution missions | planned | [`docs/constitution.md`](docs/constitution.md) · [`PRD.md`](PRD.md) | MR1 |
+| [GITORIO-016](features/features.yml) | Self-hosted PostHog browser analytics, session replay and errors | planned | [`app/src`](app/src) · [`docs/adr/0002-posthog-self-hosted-on-xe.md`](docs/adr/0002-posthog-self-hosted-on-xe.md) | TBD |
 
 **Requirement → feature trace**
 
 | Requirement | Features |
 | --- | --- |
-| TBD | GITORIO-001, GITORIO-004, GITORIO-005, GITORIO-006 |
+| TBD | GITORIO-001, GITORIO-004, GITORIO-005, GITORIO-006, GITORIO-016 |
 | FR1 | GITORIO-002 |
 | FR3 | GITORIO-003 |
 | FR2 | GITORIO-003 |
