@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.1](https://github.com/bamr87/gitorio/compare/v0.4.0...v0.4.1) (2026-12-17)
+
+
+### Fixed
+
+* **deps:** restore the @typescript/native entries npm 10 needs in app/package-lock.json ([fbdebc7](https://github.com/bamr87/gitorio/commit/fbdebc77c5cbcc96629b11bbff18a9e0e54c4e95))
+* **deps:** restore the @typescript/native entries npm 10 needs in app/package-lock.json ([76f0a77](https://github.com/bamr87/gitorio/commit/76f0a77859e1a42361b90dacec060c0a24a96c8d))
+* **deps:** restore the @typescript/native entries npm 10 needs in app/package-lock.json ([612eec5](https://github.com/bamr87/gitorio/commit/612eec5825f154a5b12f0a5d080235f7b5dd0f92))
+
+
+### Documentation
+
+* **gwtp:** propose RL drift learning across history phases (design only) ([2753e1a](https://github.com/bamr87/gitorio/commit/2753e1a6faa43c7e8b18e5e40e4ac85f665fdb89))
+* harmonize documentation to the fleet docs framework ([659e3ef](https://github.com/bamr87/gitorio/commit/659e3ef246927cee7db6e7fb56a39722b9391e32))
+* **proposal:** mark the TokenEconomizer 10% keep-threshold as unratified ([9d78401](https://github.com/bamr87/gitorio/commit/9d78401184a983cc9ff3bcbb10fb446f473a0756))
+
 ## [0.4.0](https://github.com/bamr87/gitorio/compare/v0.3.0...v0.4.0) (2026-12-08)
 
 
