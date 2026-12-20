@@ -7,7 +7,7 @@ const CHECKS: { key: keyof Preflight; label: string; hint: string }[] = [
   { key: 'workflows', label: 'Workflows', hint: 'RW — push factory--*.yml' },
   { key: 'issues', label: 'Issues', hint: 'RW — issue sinks' },
   { key: 'pullRequests', label: 'Pull requests', hint: 'RW — PR mode & sinks' },
-  { key: 'actions', label: 'Actions', hint: 'R — telemetry' },
+  { key: 'actions', label: 'Actions', hint: 'RW — telemetry, dispatch, re-run, cancel, enable/disable' },
   { key: 'secrets', label: 'Secrets', hint: 'RW — power hookup' },
 ];
 
@@ -53,7 +53,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
               onChange={(e) => setToken(e.target.value)}
             />
             <span className="field__help">
-              Held in sessionStorage only, this tab, wiped on disconnect. Needs Contents + Workflows (RW).
+              Held in sessionStorage only, this tab, wiped on disconnect. Needs Contents + Workflows (RW) to deploy. Dispatch, re-run, cancel and enable/disable need Actions (RW).
             </span>
           </label>
 

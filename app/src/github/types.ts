@@ -44,7 +44,7 @@ export interface Preflight {
   workflows: PermState; // RW — pushing .github/workflows/factory--*.yml
   issues: PermState; // RW — issue-writing sinks at runtime
   pullRequests: PermState; // RW — PR-mode deploys + PR sinks
-  actions: PermState; // R — telemetry (seed 04)
+  actions: PermState; // RW — telemetry (R) plus dispatch, re-run, cancel, enable/disable (W)
   secrets: PermState; // RW — in-app power hookup
   /** True when the minimum-to-deploy permissions (contents + workflows) are present. */
   canDeploy: boolean;

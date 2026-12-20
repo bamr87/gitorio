@@ -33,7 +33,7 @@ There is deliberately **no application server**. Three consequences:
 
 | Phase | Mechanism | Notes |
 |---|---|---|
-| 0 | **Fine-grained PAT** pasted into the UI, held in `sessionStorage` only | Permissions needed: Contents (RW), Issues (RW), Pull requests (RW), Actions (R), **Workflows (RW)** — pushing workflow files requires the Workflows permission. Secrets (RW) if using in-app power hookup. |
+| 0 | **Fine-grained PAT** pasted into the UI, held in `sessionStorage` only | Permissions needed: Contents (RW), Issues (RW), Pull requests (RW), Actions (RW) — telemetry reads need Actions read; dispatch, re-run, cancel and enable/disable need Actions write — **Workflows (RW)** — pushing workflow files requires the Workflows permission. Secrets (RW) if using in-app power hookup. |
 | 1 | **GitHub App + device flow** | Device flow needs no client secret, so it works from a pure static site. User-to-server token; installation picker becomes the "factory site selector". |
 | 2 (optional) | Thin Cloudflare Worker | Only for (a) web-flow OAuth code exchange (nicer UX) and (b) webhook → SSE relay for push telemetry. Core product must keep working without it. |
 

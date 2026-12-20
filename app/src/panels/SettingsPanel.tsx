@@ -17,7 +17,7 @@ const PERM_ROWS: [
   ['workflows', 'Workflows (RW)'],
   ['issues', 'Issues (RW)'],
   ['pullRequests', 'Pull requests (RW)'],
-  ['actions', 'Actions (R)'],
+  ['actions', 'Actions (RW)'],
   ['secrets', 'Secrets (RW)'],
 ];
 const POLL_OPTIONS = [10_000, 15_000, 30_000, 60_000];
