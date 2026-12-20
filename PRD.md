@@ -74,6 +74,12 @@ Every user-facing capability has a stable id in the feature catalog [`features/f
 | [GITORIO-013](features/features.yml) | Plugin SDK: node types, engine adapters, config-driven behavior | planned | [`app/src/machines`](app/src/machines) · [`docs/proposals/redesign-harness-studio.md`](docs/proposals/redesign-harness-studio.md) | FR11, FR12 |
 | [GITORIO-014](features/features.yml) | Community release 1.0 | planned | [`release-please-config.json`](release-please-config.json) · [`docs/proposals/redesign-harness-studio.md`](docs/proposals/redesign-harness-studio.md) | NFR6, NFR7 |
 | [GITORIO-015](features/features.yml) | Constitution missions | planned | [`docs/constitution.md`](docs/constitution.md) · [`PRD.md`](PRD.md) | MR1 |
+| [GITORIO-016](features/features.yml) | Workflow file management and editing | planned | [`app/src`](app/src) · [`PRD.md`](PRD.md) | FR13, NFR9 |
+| [GITORIO-017](features/features.yml) | YAML editor with validation | planned | [`app/src`](app/src) · [`PRD.md`](PRD.md) | FR14 |
+| [GITORIO-018](features/features.yml) | Visual workflow design with round-trip fidelity | planned | [`app/src`](app/src) · [`PRD.md`](PRD.md) | FR15, NFR8 |
+| [GITORIO-019](features/features.yml) | Workflow lint | planned | [`app/src`](app/src) · [`PRD.md`](PRD.md) | FR16 |
+| [GITORIO-020](features/features.yml) | Run management: logs, re-run failed jobs, dispatch inputs | planned | [`app/src`](app/src) · [`PRD.md`](PRD.md) | FR17 |
+| [GITORIO-021](features/features.yml) | Settings management | planned | [`app/src`](app/src) · [`PRD.md`](PRD.md) | FR18 |
 
 **Requirement → feature trace**
 
@@ -97,6 +103,14 @@ Every user-facing capability has a stable id in the feature catalog [`features/f
 | FR11 | GITORIO-013 |
 | NFR7 | GITORIO-014 |
 | MR1 | GITORIO-015 |
+| FR13 | GITORIO-016 |
+| NFR9 | GITORIO-016 |
+| FR14 | GITORIO-017 |
+| FR15 | GITORIO-018 |
+| NFR8 | GITORIO-018 |
+| FR16 | GITORIO-019 |
+| FR17 | GITORIO-020 |
+| FR18 | GITORIO-021 |
 <!-- features:end -->
 
 ## 5. Requirements
@@ -115,6 +129,12 @@ Every user-facing capability has a stable id in the feature catalog [`features/f
 - FR10 (proposed, G2): A UI-free engine/API package over a versioned `fleetgraph/v1` schema is the only graph logic both the app and the hub console consume
 - FR11 (proposed, G3): Node types register through a plugin API; execution targets plug in through an adapter interface (GitHub Actions, the local runner, at least one other engine)
 - FR12 (proposed, G1/G3): Harness and loop behavior is configured in schema-validated config files, and every hub loop and harness layer can be designed and configured in the studio
+- FR13 (proposed): List, create, rename, delete and edit workflow files under `.github/workflows/`, show a diff against the branch, and save as a commit or a pull request. Which files the studio may edit, and whether generated `factory--*.yml` files stay read-only, remain open questions for the owner.
+- FR14 (proposed): Open a workflow in a YAML editor that validates against the GitHub Actions workflow schema and reports errors inline.
+- FR15 (proposed): Design a workflow visually — triggers, jobs and `needs` — with round-trip fidelity to the YAML document. Whether visual round-trip is required in the first studio release remains an open question for the owner.
+- FR16 (proposed): Lint workflow YAML for schema, expression and fleet-rule findings, with each finding linked to a file and line.
+- FR17 (proposed): Manage workflow runs from the UI: view logs, re-run failed jobs, and dispatch with typed inputs, alongside the existing run, cancel and enable/disable actions. Each mutation stays confirm-gated and names the Actions permission it needs.
+- FR18 (proposed): Manage repository Actions settings from the UI: variables, secret names with sealed-box set or rotate (values never displayed), and environments where the token allows. Whether settings live in Gitorio or stay in the hub console remains an open question for the owner.
 
 **Non-functional**
 
@@ -125,6 +145,8 @@ Every user-facing capability has a stable id in the feature catalog [`features/f
 - NFR5 (proposed): Live-map additions stay lazy-loaded within the first-paint bundle budget
 - NFR6 (proposed, G4): Releases follow semver; the extension API has a published stability and deprecation policy; schema versions carry compatibility tests
 - NFR7 (proposed, G4): Community-ready: license, contribution guide, code of conduct, security model, docs site, packaged releases and green CI with engine coverage ≥ 80%
+- NFR8 (proposed): Opening a workflow and saving it with no edits preserves the file byte-for-byte, including comments, key order and formatting.
+- NFR9 (proposed): Studio writes are previewed as a diff, confirmed, and default to a pull request. The studio stays a static frontend.
 
 ## 6. Success metrics (proposed — not defined in sources)
 
@@ -136,6 +158,8 @@ Every user-facing capability has a stable id in the feature catalog [`features/f
 
 - Final product name (README says working title)
 - See docs/ROADMAP.md and BACKLOG.md for planned work
+- Workflow studio phases P0–P7 are recorded as BL-20261220-01…BL-20261220-08 in BACKLOG.md. Studio features GITORIO-016…GITORIO-021 stay planned until those phases ship.
+- Workflow studio decisions still open for the owner (not decided here): whether the studio edits any workflow file or only Gitorio-generated lines plus new files; whether `factory--*.yml` stays read-only; whether visual round-trip is required in the first release; whether local execution belongs in the studio; whether secrets, variables and environments are managed in Gitorio; what “overall software factory” means; how Gitorio relates to the hub console under ADR 0025; whether console framing or console-native views are the integration depth; whether the eight tabs may be renamed with redirects; and whether authoring must work on phones.
 
 ## 8. Links
 

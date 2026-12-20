@@ -108,6 +108,19 @@ Goal: every open issue gets reviewed, related issues get grouped, and Claude Cod
 - [x] **Survey-mode `gh issue view` grant** — survey agents can now read the issues they discover.
 - [x] **`rate.limiter` fixes (ADR-041)** — `-gt` allows exactly `maxPerDay` working runs; `GH_REPO` lets the pre-checkout step reach the repo.
 
+## Workflow studio (planned)
+
+P0–P7 of the workflow-studio alignment, recorded as BACKLOG.md items BL-20261220-01…BL-20261220-08. Nothing here is scheduled. Open questions stay with the owner. Studio features are GITORIO-016…GITORIO-021 (planned) against PRD FR13–FR18 and NFR8–NFR9.
+
+- [ ] **P0 — Decisions and groundwork** (BL-20261220-01): PRD and catalog entries; Actions permission label; remaining work is the owner's answers and adopting `@bamr87/fleet-engines` (BL-20260908-02).
+- [ ] **P1 — Workflow document model + YAML editor** (BL-20261220-02).
+- [ ] **P2 — Visual designer with round-trip** (BL-20261220-03).
+- [ ] **P3 — Lint and fleet rules** (BL-20261220-04).
+- [ ] **P4 — Run management** (BL-20261220-05).
+- [ ] **P5 — Settings** (BL-20261220-06).
+- [ ] **P6 — UX overhaul** (BL-20261220-07).
+- [ ] **P7 — Software-factory integration** (BL-20261220-08).
+
 ## Backlog
 
 > **Migrated 2026-08-16 (ADR-022):** the live backlog moved to `BACKLOG.md` at the repo root. Every still-open item below — including the Fleet-track FF-list and the Phase 6/7/8 parked boxes — was carried over as a `BL-20260816-NN` entry (undo/redo excluded: shipped in ADR-016). This section is frozen history, kept append-only for the audit trail; add new items to `BACKLOG.md`, never here.
