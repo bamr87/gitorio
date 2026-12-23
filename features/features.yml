@@ -152,3 +152,57 @@ features:
     surface: docs
     link: "docs/constitution.md"
     docs: "PRD.md"
+  - id: GITORIO-016
+    title: "Workflow file management and editing"
+    description: "List, create, rename, delete and edit workflow files under `.github/workflows/`, with a diff and save as a commit or a pull request. Planned; file-scope and generated-file policy remain open for the owner."
+    implemented: false
+    status: planned
+    prd: [FR13, NFR9]
+    surface: ui
+    link: "app/src"
+    docs: "PRD.md"
+  - id: GITORIO-017
+    title: "YAML editor with validation"
+    description: "Open a workflow in a YAML editor that validates against the GitHub Actions workflow schema and reports errors inline. Planned."
+    implemented: false
+    status: planned
+    prd: [FR14]
+    surface: ui
+    link: "app/src"
+    docs: "PRD.md"
+  - id: GITORIO-018
+    title: "Visual workflow design with round-trip fidelity"
+    description: "Design a workflow visually — triggers, jobs and `needs` — and keep the YAML document in sync, preserving comments, key order and formatting. Planned; first-release scope remains open for the owner."
+    implemented: false
+    status: planned
+    prd: [FR15, NFR8]
+    surface: ui
+    link: "app/src"
+    docs: "PRD.md"
+  - id: GITORIO-019
+    title: "Workflow lint"
+    description: "Lint workflow YAML for schema, expression and fleet-rule findings, with each finding linked to a file and line. Planned."
+    implemented: false
+    status: planned
+    prd: [FR16]
+    surface: ui
+    link: "app/src"
+    docs: "PRD.md"
+  - id: GITORIO-020
+    title: "Run management: logs, re-run failed jobs, dispatch inputs"
+    description: "Manage workflow runs from the UI: view logs, re-run failed jobs, and dispatch with typed inputs, alongside existing run, cancel and enable/disable actions. Planned."
+    implemented: false
+    status: planned
+    prd: [FR17]
+    surface: ui
+    link: "app/src"
+    docs: "PRD.md"
+  - id: GITORIO-021
+    title: "Settings management"
+    description: "Manage repository Actions variables, secret names with sealed-box set or rotate, and environments where the token allows. Planned; whether this lives in Gitorio or the hub console remains open for the owner."
+    implemented: false
+    status: planned
+    prd: [FR18]
+    surface: ui
+    link: "app/src"
+    docs: "PRD.md"

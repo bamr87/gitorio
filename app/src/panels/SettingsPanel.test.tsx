@@ -34,4 +34,24 @@ describe('SettingsPanel', () => {
     fireEvent.click(rows.querySelector('.iconbtn') as HTMLElement);
     expect(useSettingsStore.getState().recentRepos).toEqual(['bamr87/gitorio']);
   });
+
+  it('labels Actions as read-write on the session permission row', () => {
+    useGithubStore.setState({
+      login: 'me',
+      repo: { owner: 'bamr87', repo: 'gitorio' },
+      preflight: {
+        repo: { owner: 'bamr87', repo: 'gitorio' },
+        contents: 'ok',
+        workflows: 'ok',
+        issues: 'ok',
+        pullRequests: 'ok',
+        actions: 'ok',
+        secrets: 'ok',
+        canDeploy: true,
+      },
+    });
+    render(<SettingsPanel />);
+    expect(screen.getByText(/Actions \(RW\)/)).toBeTruthy();
+    expect(screen.queryByText(/Actions \(R\)/)).toBeNull();
+  });
 });
