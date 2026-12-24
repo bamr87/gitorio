@@ -1,0 +1,115 @@
+# CI for packages/git-with-the-program (ported from the package's own ci.yml, which GitHub
+# never ran from a subfolder: only workflows at the repository root run).
+#
+# Three jobs, deliberately separate, because they answer different questions:
+#
+#   engine  — does it build, pass its tests, and validate against schemas/ ?  (INV-006)
+#   inv003  — does anything in the verdict branch reach the sentencing branch?  (INV-003)
+#   inv001  — did a machine actor write to the package's .program/ in this range?  (INV-001)
+#
+# It is its own workflow, not more jobs in ci.yml, because deploy-pages.yml waits for "CI": a
+# failure in this package should not hold back the app. There is no `paths:` filter on
+# purpose: GitHub evaluates one against the first 300 changed files only, so a large change
+# could skip the INV-001 gate without anyone noticing.
+name: Git with the Program
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only: nothing here may write to .program/ (INV-001) or the ledger ref (INV-002).
+permissions:
+  contents: read
+
+concurrency:
+  group: gwtp-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: packages/git-with-the-program
+
+jobs:
+  engine:
+    name: Engine (typecheck, tests, validate, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: packages/git-with-the-program/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Validate the program against schemas/ (INV-006)
+        run: npm run validate
+      - name: Build, and prove the declared `gwtp` binary is the one the build produces
+        # `package.json` names `bin.gwtp`; `tsconfig.build.json` decides where tsc puts it.
+        # Those two drifted apart once. Reading the path back out of package.json and
+        # executing it is the only check that cannot drift with them.
+        run: |
+          npm run build
+          BIN=$(node -p "require('./package.json').bin.gwtp")
+          if [ ! -f "$BIN" ]; then
+            echo "::error title=bin does not exist::package.json bin.gwtp is $BIN, which npm run build did not produce"
+            find dist -name 'index.js' | sort
+            exit 1
+          fi
+          node "$BIN" --version
+          # The package must not ship its own tests or scripts.
+          for unwanted in dist/tests dist/scripts dist/src; do
+            if [ -e "$unwanted" ]; then
+              echo "::error title=build output leaked::$unwanted should not be emitted"
+              exit 1
+            fi
+          done
+
+  inv003:
+    name: INV-003 (the judge is blind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: packages/git-with-the-program/package-lock.json
+      - run: npm ci
+      # Exit 0 = clean · 1 = INV-003 violated · 2 = the check could not run.
+      - run: npm run check:inv003
+
+  inv001:
+    name: INV-001 (only people change .program/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Full history: the check walks a commit range, not a tree.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch the base branch so origin/<base> resolves
+        # Set on pull_request events only. Passed through env, never interpolated into the
+        # script: a branch name is text a fork's author controls.
+        if: github.base_ref != ''
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --prune --quiet origin \
+            "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: packages/git-with-the-program/package-lock.json
+      - run: npm ci
+      # The script reads its range from the Actions environment:
+      #   pull_request -> origin/$GITHUB_BASE_REF..$GITHUB_SHA
+      #   push         -> <event.before>..$GITHUB_SHA
+      # Exit 0 = clean or empty range · 1 = INV-001 violated · 2 = the check could not run.
+      - run: npm run check:inv001

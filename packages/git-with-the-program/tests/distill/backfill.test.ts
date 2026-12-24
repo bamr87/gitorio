@@ -67,7 +67,10 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CERTAIN = unwrap(parseConfidence(1));
 
 function hostGit(args: readonly string[]): string {
-  return execFileSync('git', ['-C', REPO_ROOT, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  return execFileSync('git', ['-C', REPO_ROOT, ...args], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
 }
 
 const PROGRAM_STATUS_BEFORE = hostGit(['status', '--porcelain', '--', '.program']).trim();
@@ -109,7 +112,8 @@ const DEP_ASSERTION = ratifiedAssertion(
     '  half_life: 90d',
     '  status: ratified',
     '  provenance: [design-thread-2026-07]',
-  ].join('\n'),
+    '  check: { kind: forbidden-imports, sets: [forge] }',
+  ].join('\n')
 );
 
 /** A judgment-class assertion — replays at merge granularity, priced against the cost cap. */
@@ -125,7 +129,7 @@ const JUDGMENT_ASSERTION = ratifiedAssertion(
     '  half_life: 120d',
     '  status: ratified',
     '  provenance: [design-thread-2026-07]',
-  ].join('\n'),
+  ].join('\n')
 );
 
 const MANIFEST_FIXTURE = [
@@ -166,13 +170,20 @@ function fakeModelClient(): ModelClient & { calls: number } {
     calls: 0,
     complete(_req: ModelRequest): Promise<ModelResponse> {
       client.calls += 1;
-      return Promise.resolve({ text: 'abstain', stopReason: 'complete' as const, modelId: 'fake-model' });
+      return Promise.resolve({
+        text: 'abstain',
+        stopReason: 'complete' as const,
+        modelId: 'fake-model',
+      });
     },
   };
   return client;
 }
 
-const MODEL_JUDGE_REF: JudgeRef = { kind: 'model', id: unwrap(parseJudgeId('fake-invariant-judge')) };
+const MODEL_JUDGE_REF: JudgeRef = {
+  kind: 'model',
+  id: unwrap(parseJudgeId('fake-invariant-judge')),
+};
 
 function modelBackedJudge(client: ModelClient, assertion: AccumulatorKey): Judge {
   return async (sealed: SealedEvidence): Promise<Verdict> => {
@@ -221,8 +232,17 @@ describe('an 8-month-old breach lands at ~15% strength (spec 04 §7)', () => {
   const asOf = unwrap(committerTimeFromEpochMillis(asOfMs));
 
   it('mints a committer-timed drift event, appends it, and folds to the hand-computed value', async () => {
-    const store = new GitRefEventStore({ cwd: repoDir, ref: 'refs/program/ledger-strength', now: () => new Date(0) });
-    const breach: BackfillCommit = { sha: nextSha(), committerTime: breachTime, isMerge: false, hunks: [BREACH_HUNK] };
+    const store = new GitRefEventStore({
+      cwd: repoDir,
+      ref: 'refs/program/ledger-strength',
+      now: () => new Date(0),
+    });
+    const breach: BackfillCommit = {
+      sha: nextSha(),
+      committerTime: breachTime,
+      isMerge: false,
+      hunks: [BREACH_HUNK],
+    };
 
     const run = await backfillLedger({
       commits: [breach],
@@ -248,13 +268,15 @@ describe('an 8-month-old breach lands at ~15% strength (spec 04 §7)', () => {
     //   surviving factor = 2^(−240/90) = 2^(−2.6667) ≈ 0.157490
     //   decayed         = 1.0 × 0.157490 ≈ 0.157490                        (~15% strength)
     const expectedFraction = Math.pow(2, -240 / 90);
-    const strengths = unwrap(measureBackfillStrength(events, knobsForAssertions([DEP_ASSERTION]), asOf));
+    const strengths = unwrap(
+      measureBackfillStrength(events, knobsForAssertions([DEP_ASSERTION]), asOf)
+    );
     const s = strengths.find((x) => x.key === 'INV-050');
     expect(s, 'no strength for INV-050').toBeDefined();
 
     expect(s!.preDecayed).toBeCloseTo(1.0, 9); // the fresh increment, exposed for a hand check
     expect(s!.decayed).toBeCloseTo(expectedFraction, 9);
-    expect(s!.decayed).toBeCloseTo(0.157490, 6);
+    expect(s!.decayed).toBeCloseTo(0.15749, 6);
     expect(s!.survivingFraction).toBeCloseTo(expectedFraction, 9);
     // "~15% strength": the eight-month-old breach survives to between 15% and 16% of a fresh one.
     expect(s!.decayed).toBeGreaterThan(0.15);
@@ -262,10 +284,14 @@ describe('an 8-month-old breach lands at ~15% strength (spec 04 §7)', () => {
   });
 
   it('projecting to an instant BEFORE the event never amplifies (decay clamps at 1)', async () => {
-    const store = new GitRefEventStore({ cwd: repoDir, ref: 'refs/program/ledger-strength', now: () => new Date(0) });
+    const store = new GitRefEventStore({
+      cwd: repoDir,
+      ref: 'refs/program/ledger-strength',
+      now: () => new Date(0),
+    });
     const events = await store.list();
     const strengths = unwrap(
-      measureBackfillStrength(events, knobsForAssertions([DEP_ASSERTION]), breachTime),
+      measureBackfillStrength(events, knobsForAssertions([DEP_ASSERTION]), breachTime)
     );
     const s = strengths.find((x) => x.key === 'INV-050');
     expect(s!.decayed).toBeCloseTo(1.0, 9); // as of the event's own instant, undecayed
@@ -281,8 +307,14 @@ describe('tiered replay: deterministic every commit, judgment at merges only', (
     const commits = [
       commit({ isMerge: false, hunks: [BREACH_HUNK] }), // drift
       commit({ isMerge: true }), // merge, no own content
-      commit({ isMerge: false, hunks: [hunk('src/core/y.ts', 1, [`+import { createHash } from 'node:crypto';`])] }), // aligned
-      commit({ isMerge: false, hunks: [hunk('docs/notes.md', 1, [`+import { Octokit } from '@octokit/rest';`])] }), // out of scope → abstain
+      commit({
+        isMerge: false,
+        hunks: [hunk('src/core/y.ts', 1, [`+import { createHash } from 'node:crypto';`])],
+      }), // aligned
+      commit({
+        isMerge: false,
+        hunks: [hunk('docs/notes.md', 1, [`+import { Octokit } from '@octokit/rest';`])],
+      }), // out of scope → abstain
     ];
     const run = await replayEpoch({ commits, judges: [deterministicSeat] });
     expect(run.ok).toBe(true);
@@ -337,7 +369,11 @@ describe('the judged-merge cost cap (spec 04 §7)', () => {
     const m2 = commit({ isMerge: true });
     const m3 = commit({ isMerge: true });
 
-    const run = await replayEpoch({ commits: [m1, m2, m3], judges: [seat], budget: { maxJudgedMerges: 2 } });
+    const run = await replayEpoch({
+      commits: [m1, m2, m3],
+      judges: [seat],
+      budget: { maxJudgedMerges: 2 },
+    });
     expect(run.ok).toBe(false);
     if (run.ok) throw new Error('expected the cap to stop the run');
     expect(run.error.reason).toBe('judged-merge-cap-exceeded');
@@ -378,7 +414,7 @@ describe('the watermark advance is proposed, never written (spec 04 §8)', () =>
 
   it('produces a unified diff against .program/manifest.yaml, decodable to the new watermark', () => {
     const proposal = unwrap(
-      proposeWatermarkAdvance({ manifestYaml: MANIFEST_FIXTURE, lastWalked: sha, lastEpoch: e1 }),
+      proposeWatermarkAdvance({ manifestYaml: MANIFEST_FIXTURE, lastWalked: sha, lastEpoch: e1 })
     );
     expect(proposal.path).toBe(MANIFEST_PATH);
     expect(proposal.path).toBe('.program/manifest.yaml');
@@ -395,7 +431,11 @@ describe('the watermark advance is proposed, never written (spec 04 §8)', () =>
   });
 
   it('is surfaced by backfillLedger, keyed to the newest commit walked', async () => {
-    const store = new GitRefEventStore({ cwd: repoDir, ref: 'refs/program/ledger-watermark', now: () => new Date(0) });
+    const store = new GitRefEventStore({
+      cwd: repoDir,
+      ref: 'refs/program/ledger-watermark',
+      now: () => new Date(0),
+    });
     const oldest = commit({ isMerge: false, hunks: [BREACH_HUNK] });
     const newest = commit({ isMerge: false, hunks: [BREACH_HUNK] });
     const run = await backfillLedger({

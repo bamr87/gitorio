@@ -60,7 +60,7 @@ import type {
   DriftVerdict,
   Verdict,
 } from '../../core/verdict.js';
-import { postImageLines, type PostImageLine } from './imports.js';
+import { noSuchCheck, postImageLines, type PostImageLine } from './imports.js';
 
 // ---------------------------------------------------------------------------
 // Judge identity (spec 03 §6: changing the id is seating a new judge)
@@ -81,10 +81,9 @@ export const SCHEMA_CONFORMANCE_JUDGE: JudgeRef = {
 const CERTAIN: Confidence = unwrap(parseConfidence(1));
 
 /**
- * The one class this procedure rules on. Another class handed here gets `abstain` — out of
- * jurisdiction is insufficiency, not innocence (spec 03 §4, OPEN-QUESTIONS Q-59).
+ * This procedure rules on rules that carry this check, and on no others (ADR-0010).
  */
-const JUDGED_CLASS = 'convention' as const;
+const JUDGED_CHECK = 'schema-conformance' as const;
 
 /**
  * A malformed or schema-invalid artifact plainly fails "validates against its schema": a
@@ -151,7 +150,7 @@ export const SCHEMA_GOVERNED_ARTIFACTS: readonly GovernedArtifact[] = [
     decode: decodePrecedentsFile,
     why:
       '`.program/precedents.yaml` is the case law (spec 03 §6-§7); each entry must satisfy ' +
-      'schemas/precedent.schema.json, and it doubles as the judges\' bar-exam corpus.',
+      "schemas/precedent.schema.json, and it doubles as the judges' bar-exam corpus.",
   },
 ];
 
@@ -227,7 +226,10 @@ function firstErrorDetail(errors: readonly ContractError[]): string {
  *      empty document validates vacuously and skips the decoder (an empty artifact file is legal
  *      — src/core/assertion.ts `decodeInvariantsFile` returns `ok([])`).
  */
-export function validateArtifactHunk(hunk: Hunk, artifact: GovernedArtifact): MalformationOffence | null {
+export function validateArtifactHunk(
+  hunk: Hunk,
+  artifact: GovernedArtifact
+): MalformationOffence | null {
   const { text, lines } = postImage(hunk);
   const head = lines[0]?.n ?? hunk.newStart;
   const fileLineOf = (parsedLine: number | null): number =>
@@ -280,7 +282,7 @@ export function findSchemaOffences(hunks: readonly Hunk[]): readonly Malformatio
     if (offence !== null) offences.push(offence);
   }
   return offences.sort(
-    (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line,
+    (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line
   );
 }
 
@@ -308,7 +310,7 @@ function alignment(assertion: AccumulatorKey): AlignedVerdict {
  */
 export function renderSchemaRationale(
   view: AssertionView,
-  offences: NonEmptyReadonlyArray<MalformationOffence>,
+  offences: NonEmptyReadonlyArray<MalformationOffence>
 ): string {
   const lines: string[] = [
     `${view.id} — ${view.statement}`,
@@ -321,14 +323,14 @@ export function renderSchemaRationale(
   for (const o of offences) {
     lines.push(
       `- ${o.path}:${o.line} — new \`${o.artifact.id}\` artifact, ${o.kind} → ` +
-        `\`${o.severity}\`\n    ${o.detail}\n    ${o.artifact.why}`,
+        `\`${o.severity}\`\n    ${o.detail}\n    ${o.artifact.why}`
     );
   }
   lines.push(
     '',
     'Remedy: make the new artifact conform to its schema before it lands. `gwtp validate` runs ' +
       'the authoritative ajv pass over the whole tree in CI (INV-006); this rung caught it early, ' +
-      'on the diff, at the cheapest point on the ladder (spec 03 §1).',
+      'on the diff, at the cheapest point on the ladder (spec 03 §1).'
   );
   return lines.join('\n');
 }
@@ -352,13 +354,8 @@ export function judgeSchemaConformance(sealed: SealedEvidence): Verdict {
   const view = sealed.bundle.assertion;
   const key: AccumulatorKey = view.id;
 
-  if (view.class !== JUDGED_CLASS) {
-    return abstention(
-      key,
-      `the schema-conformance check rules on \`class: ${JUDGED_CLASS}\` assertions; ` +
-        `${view.id} is \`class: ${view.class}\`. Escalate rather than assume compliance ` +
-        '(spec 03 §4).',
-    );
+  if (view.check?.kind !== JUDGED_CHECK) {
+    return abstention(key, noSuchCheck(view, 'schema-conformance', JUDGED_CHECK));
   }
 
   const hunks = scopedHunks(view.scope, sealed.bundle.hunks);
@@ -366,7 +363,7 @@ export function judgeSchemaConformance(sealed: SealedEvidence): Verdict {
     return abstention(
       key,
       `no hunk in this change intersects ${view.id}'s scope (${view.scope.join(', ')}), so there ` +
-        'is nothing to rule on (docs/spec/OPEN-QUESTIONS.md Q-59).',
+        'is nothing to rule on (docs/spec/OPEN-QUESTIONS.md Q-59).'
     );
   }
 
@@ -375,7 +372,7 @@ export function judgeSchemaConformance(sealed: SealedEvidence): Verdict {
   // edit to an artifact, or an in-scope file this rung does not govern — cannot be validated from
   // a slice and is handed up the ladder rather than passed on the strength of an unread whole.
   const checkable = hunks.filter(
-    (h) => isCompleteArtifactHunk(h) && governedArtifactOf(h.path) !== null,
+    (h) => isCompleteArtifactHunk(h) && governedArtifactOf(h.path) !== null
   );
   if (checkable.length === 0) {
     return abstention(
@@ -383,7 +380,7 @@ export function judgeSchemaConformance(sealed: SealedEvidence): Verdict {
       `this change touches ${view.id}'s scope but introduces no COMPLETE schema-governed artifact ` +
         'this deterministic rung can validate against a schema — a partial edit needs the whole ' +
         'file, which `gwtp validate` (the authoritative ajv pass, INV-006) and a wider context ' +
-        'ring supply. Honest insufficiency, not a pass (spec 03 §4, OPEN-QUESTIONS Q-59).',
+        'ring supply. Honest insufficiency, not a pass (spec 03 §4, OPEN-QUESTIONS Q-59).'
     );
   }
 
@@ -413,7 +410,7 @@ export function judgeSchemaConformance(sealed: SealedEvidence): Verdict {
       key,
       `a new artifact in ${view.id}'s scope fails its schema, but on a hunk whose line numbering ` +
         'the citation contract cannot express (a 1-based span). A violation without a citable span ' +
-        'is honest insufficiency, not a pass (INV-004, spec 03 §4).',
+        'is honest insufficiency, not a pass (INV-004, spec 03 §4).'
     );
   }
 

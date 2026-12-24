@@ -10,7 +10,11 @@ import { describe, expect, it } from 'vitest';
 import { postImageLines } from '../../src/judge/deterministic/imports.js';
 import { judgeImportBoundary } from '../../src/judge/deterministic/imports.js';
 import { assembleEvidence } from '../../src/evidence/assembler.js';
-import { sealEvidence, citationsWithinBundle, type AssertionView } from '../../src/core/evidence.js';
+import {
+  sealEvidence,
+  citationsWithinBundle,
+  type AssertionView,
+} from '../../src/core/evidence.js';
 import { parseUnifiedDiff } from '../../src/core/diff.js';
 import { unwrap } from '../../src/core/result.js';
 import type { NonEmptyReadonlyArray } from '../../src/core/brand.js';
@@ -92,7 +96,13 @@ describe('query primitives', () => {
   it('callersOf finds resolved callers across modules', () => {
     const target = enclosingDefinition(ix, path('src/core/lib.ts'), 2);
     expect(target).not.toBeNull();
-    const callers = callersOf(ix, target ?? (() => { throw new Error('unreachable'); })());
+    const callers = callersOf(
+      ix,
+      target ??
+        (() => {
+          throw new Error('unreachable');
+        })()
+    );
     expect(callers.map((c) => c.definition.name).sort()).toEqual(['nearby', 'outside']);
   });
 
@@ -174,6 +184,7 @@ const CORE_SCOPE_VIEW: AssertionView = {
   statement: 'Engine core imports no forge-specific APIs; GitHub access lives in adapters/',
   class: 'dependency',
   scope: [glob('src/core/**')] as unknown as NonEmptyReadonlyArray<PathGlob>,
+  check: { kind: 'forbidden-imports', sets: ['forge'] },
 };
 
 describe('nexusChangeSource through assembleEvidence + sealEvidence', () => {
@@ -182,8 +193,8 @@ describe('nexusChangeSource through assembleEvidence + sealEvidence', () => {
     const sealed = unwrap(
       await assembleEvidence(
         { assertion: CORE_SCOPE_VIEW, charter: '', change: source, ref: REF, ring: 'callers' },
-        sealEvidence,
-      ),
+        sealEvidence
+      )
     );
     // src/app/use.ts is a real caller but lies OUTSIDE scope src/core/** — never shown.
     expect(sealed.bundle.hunks.every((h) => h.path.startsWith('src/core/'))).toBe(true);
@@ -196,8 +207,8 @@ describe('nexusChangeSource through assembleEvidence + sealEvidence', () => {
     const sealed = unwrap(
       await assembleEvidence(
         { assertion: CORE_SCOPE_VIEW, charter: '', change: source, ref: REF, ring: 'file' },
-        sealEvidence,
-      ),
+        sealEvidence
+      )
     );
     const intoContext = unwrap(parseCitation('src/core/lib.ts:5-7'));
     expect(citationsWithinBundle(sealed, [intoContext])).toBe(true);
@@ -213,9 +224,7 @@ describe('nexusChangeSource through assembleEvidence + sealEvidence', () => {
       '}',
     ].join('\n');
     const dirtyFiles = new Map([['src/core/lib.ts', dirty]]);
-    const dirtyIx = indexNexus(
-      buildNexus([{ path: path('src/core/lib.ts'), content: dirty }]),
-    );
+    const dirtyIx = indexNexus(buildNexus([{ path: path('src/core/lib.ts'), content: dirty }]));
     const breachDiff = parseUnifiedDiff(
       [
         'diff --git a/src/core/lib.ts b/src/core/lib.ts',
@@ -225,14 +234,14 @@ describe('nexusChangeSource through assembleEvidence + sealEvidence', () => {
         '   return n + 1;',
         "+  void import('probot');",
         '',
-      ].join('\n'),
+      ].join('\n')
     );
     const source = nexusChangeSource(dirtyIx, dirtyFiles, breachDiff);
     const sealed = unwrap(
       await assembleEvidence(
         { assertion: CORE_SCOPE_VIEW, charter: '', change: source, ref: REF, ring: 'file' },
-        sealEvidence,
-      ),
+        sealEvidence
+      )
     );
     const verdict = judgeImportBoundary(sealed);
     expect(verdict.verdict).toBe('drift');

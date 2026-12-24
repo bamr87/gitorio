@@ -43,7 +43,8 @@ const COMMANDS: Readonly<Record<string, CommandSpec>> = {
     load: () => import('./commands/judge.js'),
   },
   nexus: {
-    summary: 'build | status | defs | imports | importers | callers | seams | ring — the code knowledge graph',
+    summary:
+      'build | status | defs | imports | importers | callers | seams | ring — the code knowledge graph',
     seed: 'ADR-0007',
     load: () => import('./commands/nexus.js'),
   },
@@ -53,12 +54,13 @@ const COMMANDS: Readonly<Record<string, CommandSpec>> = {
     load: () => import('./commands/distill.js'),
   },
   program: {
-    summary: 'Inspect the normative store: assertions, precedents, scope, manifest',
-    seed: 'SEED-01',
+    summary: 'show | init | sync — the normative store, kept in step with the constitution',
+    seed: 'spec 07',
     load: () => import('./commands/program.js'),
   },
   upkeep: {
-    summary: 'plan | fill | check | apply | report | run — keep tags, releases, labels and repo metadata from drifting',
+    summary:
+      'plan | fill | check | apply | report | run — keep tags, releases, labels and repo metadata from drifting',
     seed: 'spec 06',
     load: () => import('./commands/upkeep.js'),
   },
@@ -72,12 +74,12 @@ const GLOBAL_OPTIONS = {
 function usage(): string {
   const width = Math.max(...Object.keys(COMMANDS).map((n) => n.length));
   const lines = Object.entries(COMMANDS).map(
-    ([name, spec]) => `  ${name.padEnd(width)}  ${spec.summary}`,
+    ([name, spec]) => `  ${name.padEnd(width)}  ${spec.summary}`
   );
   return [
     'gwtp — Git with the Program',
     '',
-    'An agentic governance framework that keeps a repository\'s evolution in accordance',
+    "An agentic governance framework that keeps a repository's evolution in accordance",
     'with its program, and knows when the program itself should change.',
     '',
     'Usage:',

@@ -2,7 +2,7 @@
 
 > Agentic governance framework that distills git history into a core memory and scores every change for drift.
 
-[![CI](https://github.com/bamr87/git-with-the-program/actions/workflows/ci.yml/badge.svg)](https://github.com/bamr87/git-with-the-program/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/bamr87/git-with-the-program)](LICENSE)
+[![CI](https://github.com/bamr87/gitorio/actions/workflows/gwtp.yml/badge.svg)](https://github.com/bamr87/gitorio/actions/workflows/gwtp.yml) [![License](https://img.shields.io/github/license/bamr87/git-with-the-program)](LICENSE)
 
 ## Overview
 
@@ -56,13 +56,15 @@ Seven components, six specs, one loop:
 |---|---|---|
 | Core memory | [docs/spec/01-core-memory.md](docs/spec/01-core-memory.md) | Two stores with different politics: normative `.program/` (human-ratified) vs. observational ledger (machine-append) |
 | Ledger | [docs/spec/02-ledger.md](docs/spec/02-ledger.md) | Event-sourced, content-addressed, conflict-free; leaky-integrator accumulators; dispersion decides firing direction |
-| Judge | [docs/spec/03-judge.md](docs/spec/03-judge.md) | Bench of narrow magistrates; author-blind and accumulator-blind; anchored ordinal severity; precedents as bar exam |
+| Judge | [docs/spec/03-judge.md](docs/spec/03-judge.md) | Bench of narrow magistrates; each rule judged by its own `check`, the rest put to JEV as typed questions; author-blind and accumulator-blind; anchored ordinal severity; precedents as bar exam |
 | Distillation | [docs/spec/04-distillation.md](docs/spec/04-distillation.md) | Two-pass bootstrap: deterministic fact miner + LLM law-namer; epoch segmentation by change-point detection; ratification ritual |
 | Nexus | [docs/spec/05-nexus.md](docs/spec/05-nexus.md) | The perception layer: a derived, identity-free code knowledge graph (a clean-room [GitNexus](https://github.com/abhigyanpatwari/GitNexus) adaptation, ADR-0007) powering context rings, seams and negative-space proofs |
 | Upkeep | [docs/spec/06-upkeep.md](docs/spec/06-upkeep.md) | Keeps the repo's forge-side presentation (description, topics, tags, releases, labels, doc references) from drifting: a deterministic plan, AI-authored content slots, forge-only apply, in-tree drift as reviewed PRs (ADR-0008) |
+| Program sync | [docs/spec/07-program-sync.md](docs/spec/07-program-sync.md) | Derives `.program/` from `docs/constitution.md` and keeps the two in step, leaving hand-written rules alone; proposes a patch, never writes (ADR-0009) |
 | Vision | [docs/vision.md](docs/vision.md) | Why bidirectionality is the point, and the predictive-processing frame behind the design |
 
 ## Project structure
+
 ```
 .program/          This repo's OWN program (dogfood, status: inferred — ratify it first)
 docs/vision.md     Conceptual foundation

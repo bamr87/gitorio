@@ -54,15 +54,12 @@ describe('gwtp CLI skeleton', () => {
     expect(await main(['--wat'])).toBe(2);
   });
 
-  it.each([['program', 'SEED-01']])(
-    '`%s` is a registered stub that fails loudly and names its seed',
-    async (cmd, seed) => {
-      const code = await main([cmd]);
-      expect(code).not.toBe(0);
-      expect(stderr).toContain('not implemented');
-      expect(stderr).toContain(seed);
-    },
-  );
+  // `program` was the last stub; spec 07 landed it. Its behaviour lives in tests/program/**.
+  it('`program` is implemented and parses its own flags', async () => {
+    expect(await main(['program', '--help'])).toBe(0);
+    expect(stdout).toContain('gwtp program');
+    expect(stderr).not.toContain('not implemented');
+  });
 
   // `judge` stopped being a stub with SEED-03: it runs the judgment ladder against a diff and
   // bar-exams the case law. Its behaviour lives in tests/judge/** and tests/evidence/**; here, as

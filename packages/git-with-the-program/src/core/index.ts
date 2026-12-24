@@ -29,6 +29,7 @@ export * from './time.js';
 export * from './canonical.js';
 export * from './decode.js';
 export * from './severity.js';
+export * from './check.js';
 export * from './assertion.js';
 export * from './precedent.js';
 export * from './verdict.js';

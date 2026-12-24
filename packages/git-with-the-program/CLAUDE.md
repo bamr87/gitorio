@@ -10,7 +10,7 @@ Implementation proceeds through four ordered seed prompts in [seeds/](seeds/), e
 
 **The stack is undecided.** [docs/adr/0006-reference-stack.md](docs/adr/0006-reference-stack.md) is `Status: Proposed`, leaning TypeScript for v0. The first act of SEED-01 is to flip it to Accepted with a justification, then scaffold accordingly. Until then, `schemas/*.schema.json` is the only binding contract.
 
-CLI surface the seeds are required to build: `gwtp validate` (SEED-01) and `gwtp ledger append|fold|replay|status` (SEED-02). Post-seed additions: `gwtp nexus build|status|defs|imports|importers|callers|seams|ring` and `gwtp judge --ring` (ADR-0007, spec 05); `gwtp distill facts|epochs|candidates|ratify|backfill` (SEED-04); `gwtp program` (stub); and `gwtp upkeep plan|fill|check|apply|report|run` (ADR-0008, spec 06).
+CLI surface the seeds are required to build: `gwtp validate` (SEED-01) and `gwtp ledger append|fold|replay|status` (SEED-02). Post-seed additions: `gwtp nexus build|status|defs|imports|importers|callers|seams|ring` and `gwtp judge --ring` (ADR-0007, spec 05); `gwtp distill facts|epochs|candidates|ratify|backfill` (SEED-04); `gwtp program show|init|sync` (ADR-0009, spec 07); `gwtp judge --all|--question|--answer` (ADR-0010, spec 03); and `gwtp upkeep plan|fill|check|apply|report|run` (ADR-0008, spec 06).
 
 ## The core idea in one paragraph
 
@@ -24,10 +24,11 @@ Read the four specs before touching anything they govern; they are the source of
 |---|---|---|
 | Core memory | [docs/spec/01-core-memory.md](docs/spec/01-core-memory.md) | `.program/` layout, the assertion atom, status lifecycle, precedents, manifest |
 | Ledger | [docs/spec/02-ledger.md](docs/spec/02-ledger.md) | Event store on `refs/program/ledger`, the fold, firing + dispersion, compaction |
-| Judge | [docs/spec/03-judge.md](docs/spec/03-judge.md) | The judgment ladder, blindness rules, output contract, panels, bar exam |
+| Judge | [docs/spec/03-judge.md](docs/spec/03-judge.md) | The judgment ladder, blindness rules, output contract, panels, bar exam. A deterministic judge reads the rule's own `check` (ADR-0010) and abstains without one; never add a rule's list to a judge. The rest is a typed question for the hub's JEV, and its answer is advice |
 | Distillation | [docs/spec/04-distillation.md](docs/spec/04-distillation.md) | Cold-start bootstrap: fact miner, epochs, synthesis, ratification, backfill |
 | Nexus | [docs/spec/05-nexus.md](docs/spec/05-nexus.md) | The perception layer (ADR-0007, clean-room GitNexus adaptation): derived code knowledge graph in `src/nexus/**`, cached gitignored under `.gwtp/nexus/`; context rings, seams, negative-space queries. Identity-free by construction — it may never read git log/blame, `accumulators/`, or the ledger, and no blind dir may import it until the INV-003 scope amendment ratifies (`proposals/PROPOSED-nexus-amendment.md`) |
 | Upkeep | [docs/spec/06-upkeep.md](docs/spec/06-upkeep.md) | Repository self-maintenance (ADR-0008): `.github/upkeep.yaml` declares the desired forge-side presentation; `src/upkeep/**` plans deterministically (pure), AI authors fill bounded *content slots* in the plan (`schemas/upkeep-plan.schema.json`), `apply` writes the forge only (tags, releases, labels, description, topics, via `src/adapters/github/repo-host.ts`). It never writes the tree, `.program/`, or the ledger: in-tree drift becomes a checklist for a reviewed PR. Weekly via `.github/workflows/upkeep.yml` |
+| Program sync | [docs/spec/07-program-sync.md](docs/spec/07-program-sync.md) | `gwtp program` (ADR-0009): the constitution owns a derived rule's `statement`, people own its scope, weights and status, and hand-written rules are never touched. It prints a patch and never writes `.program/`; `sync --check` is the CI gate. A derived rule needs a scope and a `check` before it is marked `deterministic` (§6) |
 
 Three structural facts that span multiple files:
 

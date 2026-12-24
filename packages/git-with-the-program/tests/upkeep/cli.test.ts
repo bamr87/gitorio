@@ -33,7 +33,9 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('schemas', () => {
   it("this repository's .github/upkeep.yaml validates and resolves", () => {
-    const raw = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'upkeep.yaml'), 'utf8')) as unknown;
+    const raw = parseYaml(
+      readFileSync(join(REPO_ROOT, '.github', 'upkeep.yaml'), 'utf8')
+    ) as unknown;
     expect(SCHEMAS.config(raw), JSON.stringify(SCHEMAS.config.errors)).toBe(true);
     const resolved = resolveConfig(raw);
     expect(resolved.ok, JSON.stringify(!resolved.ok && resolved.error)).toBe(true);
@@ -41,7 +43,9 @@ describe('schemas', () => {
 
   it('rejects a config with an unknown key or a bad topic', () => {
     expect(SCHEMAS.config({ schema_version: '0.1.0', surprise: true })).toBe(false);
-    expect(SCHEMAS.config({ schema_version: '0.1.0', metadata: { topics: { include: ['Not Valid'] } } })).toBe(false);
+    expect(
+      SCHEMAS.config({ schema_version: '0.1.0', metadata: { topics: { include: ['Not Valid'] } } })
+    ).toBe(false);
   });
 
   it('resolveConfig catches what draft-07 cannot: capture-group counts and duplicate ids', () => {
@@ -64,14 +68,34 @@ describe('schemas', () => {
     const plans: UpkeepPlan[] = [
       planUpkeep(planInput()),
       planUpkeep(planInput({ host: null, hostError: 'offline' })),
-      planUpkeep(planInput({ host: hostFacts({ description: null, topics: [], releases: [] }), local: localFacts({ license_file: null }) })),
+      planUpkeep(
+        planInput({
+          host: hostFacts({ description: null, topics: [], releases: [] }),
+          local: localFacts({ license_file: null }),
+        })
+      ),
     ];
     for (const p of plans) expect(SCHEMAS.plan(p), JSON.stringify(SCHEMAS.plan.errors)).toBe(true);
 
     const p = plans[2]!;
-    const filledWithoutProvider = { ...p, content: [{ id: 'C1', kind: 'topics', brief: { instructions: 'x', context: {} }, status: 'filled', value: [], fallback: [] }] };
+    const filledWithoutProvider = {
+      ...p,
+      content: [
+        {
+          id: 'C1',
+          kind: 'topics',
+          brief: { instructions: 'x', context: {} },
+          status: 'filled',
+          value: [],
+          fallback: [],
+        },
+      ],
+    };
     expect(SCHEMAS.plan(filledWithoutProvider)).toBe(false);
-    const extraActionField = { ...p, actions: [{ id: 'A1', kind: 'tag.create', tag: 'v1', sha: 'a'.repeat(40), force: true }] };
+    const extraActionField = {
+      ...p,
+      actions: [{ id: 'A1', kind: 'tag.create', tag: 'v1', sha: 'a'.repeat(40), force: true }],
+    };
     expect(SCHEMAS.plan(extraActionField)).toBe(false);
   });
 });
@@ -88,7 +112,9 @@ describe('gwtp upkeep (offline, against this repository)', () => {
     expect(stdout).toContain('upkeep');
   });
 
-  it('plan → check → fill → apply (dry run) → report', async () => {
+  // What this plan holds depends on the clone: its tags decide whether there is anything to
+  // apply. So it asserts only what is true of every plan; the next test covers `apply`.
+  it('plan → check → fill → apply → report', async () => {
     const plan = join(dir, 'plan.json');
     const outcomes = join(dir, 'outcomes.json');
 
@@ -102,23 +128,57 @@ describe('gwtp upkeep (offline, against this repository)', () => {
     expect(await run(['check', '--root', REPO_ROOT, '--plan', plan])).toBe(0);
     expect(stdout).toContain('PASS');
 
-    expect(await run(['fill', '--root', REPO_ROOT, '--plan', plan, '--provider', 'template'])).toBe(0);
+    expect(await run(['fill', '--root', REPO_ROOT, '--plan', plan, '--provider', 'template'])).toBe(
+      0
+    );
     const filled = JSON.parse(readFileSync(plan, 'utf8')) as UpkeepPlan;
     expect(filled.content.every((c) => c.status === 'fallback')).toBe(true);
 
-    stdout = '';
-    expect(await run(['apply', '--root', REPO_ROOT, '--plan', plan, '--outcomes', outcomes])).toBe(0);
-    expect(stderr).toContain('dry run');
+    expect(await run(['apply', '--root', REPO_ROOT, '--plan', plan, '--outcomes', outcomes])).toBe(
+      0
+    );
     const out = JSON.parse(readFileSync(outcomes, 'utf8')) as { status: string }[];
     expect(out.every((o) => o.status === 'planned')).toBe(true);
 
     expect(await run(['report', '--root', REPO_ROOT, '--plan', plan, '--in-tree'])).toBe(0);
   });
 
+  it('apply without --yes says it is a dry run and only plans the actions', async () => {
+    const plan = join(dir, 'actions.json');
+    const outcomes = join(dir, 'actions-outcomes.json');
+    const base = planUpkeep(planInput({ host: hostFacts({ topics: [] }) }));
+    expect(base.actions.length).toBeGreaterThan(0);
+    writeFileSync(plan, JSON.stringify(base));
+
+    expect(await run(['apply', '--root', REPO_ROOT, '--plan', plan, '--outcomes', outcomes])).toBe(
+      0
+    );
+    expect(stderr).toContain('dry run');
+    const out = JSON.parse(readFileSync(outcomes, 'utf8')) as { status: string }[];
+    expect(out).toHaveLength(base.actions.length);
+    expect(out.every((o) => o.status === 'planned')).toBe(true);
+  });
+
   it('check fails on an agent edit that breaks a content contract', async () => {
     const plan = join(dir, 'bad.json');
-    const base = planUpkeep(planInput({ host: hostFacts({ description: null }), config: { ...planInput().config, metadata: { description: { from: 'ai' } } } }));
-    writeFileSync(plan, JSON.stringify({ ...base, content: base.content.map((c) => ({ ...c, status: 'filled', provider: 'agent', value: 'two\nlines' })) }));
+    const base = planUpkeep(
+      planInput({
+        host: hostFacts({ description: null }),
+        config: { ...planInput().config, metadata: { description: { from: 'ai' } } },
+      })
+    );
+    writeFileSync(
+      plan,
+      JSON.stringify({
+        ...base,
+        content: base.content.map((c) => ({
+          ...c,
+          status: 'filled',
+          provider: 'agent',
+          value: 'two\nlines',
+        })),
+      })
+    );
     expect(await run(['check', '--root', REPO_ROOT, '--plan', plan])).toBe(1);
     expect(stdout).toContain('one line');
   });
@@ -128,10 +188,22 @@ describe('gwtp upkeep (offline, against this repository)', () => {
     const edited = join(dir, 'edited.json');
     const base = planUpkeep(planInput({ host: hostFacts({ topics: [] }) }));
     writeFileSync(engine, JSON.stringify(base));
-    writeFileSync(edited, JSON.stringify({ ...base, actions: base.actions.map((a) => (a.kind === 'repo.topics' ? { ...a, names: ['spam'] } : a)) }));
-    expect(await run(['check', '--root', REPO_ROOT, '--plan', engine, '--against', engine])).toBe(0);
+    writeFileSync(
+      edited,
+      JSON.stringify({
+        ...base,
+        actions: base.actions.map((a) =>
+          a.kind === 'repo.topics' ? { ...a, names: ['spam'] } : a
+        ),
+      })
+    );
+    expect(await run(['check', '--root', REPO_ROOT, '--plan', engine, '--against', engine])).toBe(
+      0
+    );
     stdout = '';
-    expect(await run(['check', '--root', REPO_ROOT, '--plan', edited, '--against', engine])).toBe(1);
+    expect(await run(['check', '--root', REPO_ROOT, '--plan', edited, '--against', engine])).toBe(
+      1
+    );
     expect(stdout).toContain('TAMPERED: `actions` was modified');
   });
 
@@ -139,6 +211,16 @@ describe('gwtp upkeep (offline, against this repository)', () => {
     expect(await run(['nope'])).toBe(2);
     expect(await run(['check', '--plan', join(dir, 'missing.json')])).toBe(2);
     expect(await run(['plan', '--bogus'])).toBe(2);
-    expect(await run(['fill', '--root', REPO_ROOT, '--plan', join(dir, 'plan.json'), '--provider', 'psychic'])).toBe(2);
+    expect(
+      await run([
+        'fill',
+        '--root',
+        REPO_ROOT,
+        '--plan',
+        join(dir, 'plan.json'),
+        '--provider',
+        'psychic',
+      ])
+    ).toBe(2);
   });
 });
