@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.2](https://github.com/bamr87/gitorio/compare/v0.4.1...v0.4.2) (2026-12-24)
+
+
+### Fixed
+
+* **app:** regenerate the lockfile so npm ci installs again ([2c104ed](https://github.com/bamr87/gitorio/commit/2c104edc41bf7457b3522508673c7ac516247b9b))
+* **app:** regenerate the lockfile so npm ci installs again ([c487435](https://github.com/bamr87/gitorio/commit/c487435e45e07146aef0553b65fdbff46705c563))
+* label Actions as write for dispatch, re-run, cancel and enable/disable ([c2e6142](https://github.com/bamr87/gitorio/commit/c2e6142c942f341f3753c2d0733f2598ee346d49))
+* **maps:** regenerate the shipped maps after the blueprint change ([fa84eb2](https://github.com/bamr87/gitorio/commit/fa84eb2a95ad15093321f19004483cc1dba44394))
+
+
+### Documentation
+
+* record planned workflow studio requirements and P0–P7 backlog ([7df63f6](https://github.com/bamr87/gitorio/commit/7df63f6ee287f05d8cb947bc0a360d2f7770e802))
+* workflow studio P0 groundwork and Actions permission label ([e3c0eb9](https://github.com/bamr87/gitorio/commit/e3c0eb9479eb9c30b30f788233bbcbfca15ebf7f))
+
 ## [0.4.1](https://github.com/bamr87/gitorio/compare/v0.4.0...v0.4.1) (2026-12-17)
 
 
