@@ -6,7 +6,7 @@
 // Q-38's rule holds: assertions are relations (fresh-after-build, drift-cites-added-line,
 // exit-code contracts), never snapshots of today's node counts.
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { run as runNexus } from '../../src/cli/commands/nexus.js';
 import { run as runJudge } from '../../src/cli/commands/judge.js';
+import { withInv005Check } from '../../scripts/demo-v0.js';
 import { main } from '../../src/cli/index.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -175,7 +176,14 @@ describe('gwtp nexus ring / gwtp judge --ring (spec 05 §5, spec 03 §3)', () =>
   });
 
   it('judge --ring widens the sealed bundle and still cites only the introduced line', async () => {
+    // A copy, because INV-005's check is a person's to add to the real `.program/` (ADR-0010).
     const dir = mkdtempSync(join(tmpdir(), 'gwtp-judge-ring-'));
+    cpSync(join(REPO_ROOT, 'src/core'), join(dir, 'src/core'), { recursive: true });
+    mkdirSync(join(dir, '.program'));
+    writeFileSync(
+      join(dir, '.program/invariants.yaml'),
+      withInv005Check(readFileSync(join(REPO_ROOT, '.program/invariants.yaml'), 'utf8')),
+    );
     const diffFile = join(dir, 'breach.diff');
     writeFileSync(
       diffFile,
@@ -191,7 +199,7 @@ describe('gwtp nexus ring / gwtp judge --ring (spec 05 §5, spec 03 §3)', () =>
       ].join('\n'),
     );
     try {
-      expect(await runJudge(['INV-005', '--diff', diffFile, '--repo', REPO_ROOT, '--ring', 'file', '--json'])).toBe(0);
+      expect(await runJudge(['INV-005', '--diff', diffFile, '--repo', dir, '--ring', 'file', '--json'])).toBe(0);
       const parsed = JSON.parse(stdout) as {
         diff: { hunks: number; scopedHunks: number; ring: string };
         verdict: { verdict: string; severity?: string; evidence?: readonly string[] };

@@ -114,7 +114,10 @@ function describe(e: SyncEntry): string | null {
     case 'added':
       return `+ ${e.id}  new rule: ${e.rule.statement}`;
     case 'reworded':
-      return `~ ${e.assertion.id}  reworded: ${e.rule.statement}`;
+      return (
+        `~ ${e.assertion.id}  reworded: ${e.rule.statement}` +
+        (e.assertion.check === undefined ? '' : `\n      Its \`${e.assertion.check.kind}\` check was written for the old words. Read it again`)
+      );
     case 'removed':
       return `- ${e.assertion.id}  no longer in the constitution: ${e.assertion.statement}`;
     case 'conflict':
@@ -160,6 +163,7 @@ function show(root: string, json: boolean): number {
     status: a.status,
     source: derivedMark(a) === null ? 'manual' : 'constitution',
     enforcement: a.enforcement,
+    check: a.check?.kind ?? null,
     scope: [...a.scope],
     statement: a.statement,
   }));
@@ -169,8 +173,8 @@ function show(root: string, json: boolean): number {
   }
   const enforced = rows.filter((r) => r.status === 'ratified').length;
   const derived = rows.filter((r) => r.source === 'constitution').length;
-  out(`${rows.length} assertion(s): ${derived} from the constitution, ${rows.length - derived} written by hand; ${enforced} enforced`);
-  for (const r of rows) out(`  ${r.id}  ${r.status}  ${r.source}  ${r.scope.join(', ')}\n      ${r.statement}`);
+  out(`${rows.length} assertion(s): ${derived} from the constitution, ${rows.length - derived} written by hand; ${enforced} enforced, ${rows.filter((r) => r.check !== null).length} with a check`);
+  for (const r of rows) out(`  ${r.id}  ${r.status}  ${r.source}  ${r.check ?? 'no check'}  ${r.scope.join(', ')}\n      ${r.statement}`);
   return 0;
 }
 

@@ -109,6 +109,7 @@ const DEP_ASSERTION = ratifiedAssertion(
     '  half_life: 90d',
     '  status: ratified',
     '  provenance: [design-thread-2026-07]',
+    '  check: { kind: forbidden-imports, sets: [forge] }',
   ].join('\n'),
 );
 

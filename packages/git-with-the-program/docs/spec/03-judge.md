@@ -25,7 +25,7 @@ Enforced structurally: the evidence assembler simply cannot read authorship fiel
 
 ## 3. Evidence assembly (what the judge does see)
 
-- The **assertion** — statement, class, scope.
+- The **assertion** — statement, class, scope, and its `check` when it has one.
 - Its **charter provenance** — the *why*, so the judge can rule on spirit, not just letter.
 - The **diff hunks intersecting the assertion's scope**, with an expanding context ring granted on `abstain` escalation (function bodies → file → nearest callers).
 
@@ -66,3 +66,29 @@ Invariant judges check assertions; the regression judge works by **analogy over 
 3. An LLM confirms *same pattern or lookalike*, citing the `PRE-id` in the verdict.
 
 Retrieval-first keeps it cheap and grounded; the confirming call is narrow. False lookalikes that a human overturns become `ruling: coincidence` precedents — the case law sharpens itself.
+
+## 8. The rule's own check, and typed questions
+
+Decided in [ADR-0010](../adr/0010-rules-carry-their-check.md). For one rule and one change, without a seated model:
+
+| The rule | The check finds a break | The check finds nothing |
+| --- | --- | --- |
+| Has a `check`, `enforcement: deterministic` | `drift` | `aligned` |
+| Has a `check`, `hybrid` or `judgment` | `drift` | `abstain`: the check covers part of the rule |
+| Has no `check` | — | `abstain` |
+
+A check also abstains when a file in scope is in a language it cannot read. `forbidden-imports` reads JavaScript and TypeScript.
+
+What is left can be asked of the hub's JEV as a typed question. gwtp prints the request and reads the reply; it never calls a model.
+
+```bash
+git diff main... > change.diff
+gwtp judge --all --diff change.diff                          # every rule: broken, kept, undecided
+gwtp judge INV-003 --diff change.diff --question > q.json    # one undecided rule, as a System One request
+python3 -m tools.jev typed ask q.json > reply.json           # in the hub; JEV picks the model and keeps the record
+gwtp judge INV-003 --diff change.diff --answer reply.json    # the reply, as advice beside the ruling
+```
+
+The request holds the rule, the charter excerpt and the hunks in scope: what §3 allows, and nothing of who or how often. A change over 64 KiB or 63 hunks is refused, never cut. Confidence is computed here with JEV's formula, and a server's own figure is ignored.
+
+Paths in a diff start at the top of the repository, as git writes them. When `.program/` sits in a subfolder, they are read relative to it and hunks outside it are counted and left out. `--relative` is for a diff made with `git diff --relative`.

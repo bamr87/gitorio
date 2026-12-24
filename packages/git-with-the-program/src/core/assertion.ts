@@ -6,6 +6,7 @@
 // camelCase mapping layer anywhere in GWTP: a rename layer would sit between the schema and
 // the content hash, and content addressing is unforgiving.
 
+import { decodeCheck, encodeCheck, type RuleCheck } from './check.js';
 import type { Brand, NonEmptyReadonlyArray } from './brand.js';
 import { isNonEmpty } from './brand.js';
 import type { CanonicalObject } from './canonical.js';
@@ -132,6 +133,8 @@ export interface AssertionFields {
   /** Distillation-derived; informational after ratification. The schema places no bounds. */
   readonly precision_seed?: number;
   readonly evidence?: DistillationEvidence;
+  /** The part of the rule a program can decide (ADR-0010). Absent: no judge without a model can rule. */
+  readonly check?: RuleCheck;
 }
 
 export interface InvariantAssertion extends AssertionFields {
@@ -200,6 +203,7 @@ const KNOWN_KEYS = [
   'provenance',
   'precision_seed',
   'evidence',
+  'check',
 ] as const;
 
 function decodeEvidence(raw: unknown, at: string): Parsed<DistillationEvidence | undefined> {
@@ -246,6 +250,7 @@ export function decodeAssertion(raw: unknown, at = ''): Decoded<Assertion> {
   const halfLife = take(parseDuration(r['half_life'], `${at}/half_life`), errors);
   const precisionSeed = take(optionalNumber(r, 'precision_seed', at), errors);
   const evidence = take(decodeEvidence(r['evidence'], `${at}/evidence`), errors);
+  const check = take(decodeCheck(r['check'], `${at}/check`), errors);
 
   const scopeRaw = take(requireStringArray(r, 'scope', at, 1), errors);
   const scope: PathGlob[] = [];
@@ -302,6 +307,7 @@ export function decodeAssertion(raw: unknown, at = ''): Decoded<Assertion> {
     provenance,
     ...(precisionSeed !== undefined ? { precision_seed: precisionSeed } : {}),
     ...(evidence !== undefined ? { evidence } : {}),
+    ...(check !== undefined ? { check } : {}),
   };
 
   if (isCandidateId(id)) {
@@ -353,6 +359,7 @@ export function encodeAssertion(a: Assertion): CanonicalObject {
             corroborations:
               a.evidence.corroborations === undefined ? undefined : [...a.evidence.corroborations],
           },
+    check: a.check === undefined ? undefined : encodeCheck(a.check),
   };
 }
 

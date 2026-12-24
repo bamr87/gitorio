@@ -23,6 +23,35 @@
         "span": { "type": "string" },
         "corroborations": { "type": "array", "items": { "type": "string" } }
       }
+    },
+    "check": {
+      "type": "object",
+      "description": "The part of the rule a program can decide (ADR-0010). Without one, a deterministic judge abstains.",
+      "required": ["kind"],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "forbidden-imports" },
+            "sets": { "type": "array", "items": { "enum": ["forge", "third-party"] }, "minItems": 1 },
+            "modules": { "type": "array", "items": { "type": "string", "pattern": "^(?![./])[^\\s*?\\\\]+(?<!/)$" }, "minItems": 1, "description": "Package names; each covers itself and everything under it" },
+            "paths": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Path globs, matched after a relative import is resolved" }
+          },
+          "anyOf": [{ "required": ["sets"] }, { "required": ["modules"] }, { "required": ["paths"] }],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "protected-paths" },
+            "paths": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+          },
+          "required": ["paths"],
+          "additionalProperties": false
+        },
+        {
+          "properties": { "kind": { "const": "schema-conformance" } },
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "allOf": [

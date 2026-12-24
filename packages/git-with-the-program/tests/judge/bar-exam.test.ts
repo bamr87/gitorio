@@ -77,6 +77,7 @@ function sealCase(klass: AssertionClass, hunks: readonly Hunk[]): SealedEvidence
         statement: 'Engine core imports no forge-specific APIs; GitHub access lives in adapters/',
         class: klass,
         scope: [glob('src/core/**')],
+        ...(klass === 'dependency' ? { check: { kind: 'forbidden-imports', sets: ['forge'] } } : {}),
       },
       charterExcerpt: 'fixture charter excerpt',
       hunks,

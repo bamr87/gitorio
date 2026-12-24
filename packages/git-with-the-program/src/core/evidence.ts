@@ -3,6 +3,7 @@
 // and sealed here. The assembler implementation lands in src/evidence/ at SEED-03; the types
 // live in src/core so judge and evidence share them without a cycle.
 
+import { copyCheck, type RuleCheck } from './check.js';
 import type { Assertion, AssertionClass } from './assertion.js';
 import { deepFreeze, type NonEmptyReadonlyArray } from './brand.js';
 import { type Blind, type IsBlind, type Proof, assertBlind } from './blindness.js';
@@ -33,11 +34,19 @@ export interface AssertionView {
   readonly statement: string;
   readonly class: AssertionClass;
   readonly scope: NonEmptyReadonlyArray<PathGlob>;
+  /** The rule's own check, when it has one (ADR-0010). Law, like the statement: it says nothing of who or how often. */
+  readonly check?: RuleCheck;
 }
 
 /** One-directional door. There is deliberately NO `fromAssertionView`. */
 export function assertionView(a: Assertion): AssertionView {
-  return { id: a.id, statement: a.statement, class: a.class, scope: a.scope };
+  return {
+    id: a.id,
+    statement: a.statement,
+    class: a.class,
+    scope: a.scope,
+    ...(a.check === undefined ? {} : { check: a.check }),
+  };
 }
 
 /** The assembler's product, before sealing. Proven blind below. */
@@ -109,6 +118,7 @@ export function sealEvidence<B extends EvidenceBundleInput>(
       statement: source.assertion.statement,
       class: source.assertion.class,
       scope: source.assertion.scope,
+      ...(source.assertion.check === undefined ? {} : { check: copyCheck(source.assertion.check) }),
     },
     charterExcerpt: source.charterExcerpt,
     hunks: source.hunks.map((h) => ({

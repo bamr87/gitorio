@@ -43,12 +43,16 @@ Everything hangs off stable IDs so surprise can accumulate against a specific cl
   half_life: 90d             # decay constant for accumulated surprise (leak)
   status: ratified           # inferred → ratified → contested → amended | retired
   provenance: [pr#41, adr-0003, commit abc123]
+  check:                     # optional: the part a program can decide (ADR-0010)
+    kind: forbidden-imports  # forbidden-imports | protected-paths | schema-conformance
+    sets: [third-party]      # forge | third-party; or `modules: [vscode]`, `paths: [src/ui/**]`
 ```
 
 Field semantics:
 
-- **`class`** routes to a judge family and shapes the evidence the judge is shown.
-- **`enforcement`** places the assertion on the judgment ladder (spec 03): `deterministic` = compiled rule, runs on every push; `judgment` = LLM magistrate at PR granularity; `hybrid` = deterministic prescreen gates the LLM call.
+- **`class`** says what kind of claim this is and shapes the evidence the judge is shown. It does not pick the deterministic judge; `check` does.
+- **`check`** is what a deterministic judge compares the change with. A rule without one is never ruled `aligned` by a program.
+- **`enforcement`** places the assertion on the judgment ladder (spec 03): `deterministic` = the `check` covers the whole rule, runs on every push; `judgment` = LLM magistrate at PR granularity; `hybrid` = the `check` covers part of the rule, so what it finds stands and a clean result still needs judgment.
 - **`precision` / `budget` / `half_life`** are the predictive-processing knobs made explicit: cost per deviation, error threshold that converts drift into a proposal, and decay so ancient one-offs never trip the wire. Tuned **per-assertion**, which is what kills recommendation fatigue. Parameters are program (normative, human-set); accumulator *state* is ledger.
 - At bootstrap, `precision` is **seeded empirically** by distillation from evidence strength (spec 04 §5) and may be overridden at ratification.
 

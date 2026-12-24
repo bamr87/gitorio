@@ -56,7 +56,7 @@ Seven components, six specs, one loop:
 |---|---|---|
 | Core memory | [docs/spec/01-core-memory.md](docs/spec/01-core-memory.md) | Two stores with different politics: normative `.program/` (human-ratified) vs. observational ledger (machine-append) |
 | Ledger | [docs/spec/02-ledger.md](docs/spec/02-ledger.md) | Event-sourced, content-addressed, conflict-free; leaky-integrator accumulators; dispersion decides firing direction |
-| Judge | [docs/spec/03-judge.md](docs/spec/03-judge.md) | Bench of narrow magistrates; author-blind and accumulator-blind; anchored ordinal severity; precedents as bar exam |
+| Judge | [docs/spec/03-judge.md](docs/spec/03-judge.md) | Bench of narrow magistrates; each rule judged by its own `check`, the rest put to JEV as typed questions; author-blind and accumulator-blind; anchored ordinal severity; precedents as bar exam |
 | Distillation | [docs/spec/04-distillation.md](docs/spec/04-distillation.md) | Two-pass bootstrap: deterministic fact miner + LLM law-namer; epoch segmentation by change-point detection; ratification ritual |
 | Nexus | [docs/spec/05-nexus.md](docs/spec/05-nexus.md) | The perception layer: a derived, identity-free code knowledge graph (a clean-room [GitNexus](https://github.com/abhigyanpatwari/GitNexus) adaptation, ADR-0007) powering context rings, seams and negative-space proofs |
 | Upkeep | [docs/spec/06-upkeep.md](docs/spec/06-upkeep.md) | Keeps the repo's forge-side presentation (description, topics, tags, releases, labels, doc references) from drifting: a deterministic plan, AI-authored content slots, forge-only apply, in-tree drift as reviewed PRs (ADR-0008) |

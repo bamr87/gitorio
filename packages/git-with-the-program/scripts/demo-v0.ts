@@ -27,7 +27,7 @@
 //  Nothing here writes to the repository it is checked into: no commit, no ref, and above all no
 //  `refs/program/ledger` in git-with-the-program itself. The ledger is surveillance, and a demo
 //  that surveilled its own project would be writing history nobody asked for. The ONE thing read
-//  from the real repository is `.program/` — copied, byte for byte, into the fixture — because
+//  from the real repository is `.program/` — copied into the fixture — because
 //  the point of the exit test is that the accumulator crosses INV-005's REAL budget under
 //  INV-005's REAL knobs, not knobs invented for a demo.
 //
@@ -62,6 +62,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 import {
+  assertionView,
   type CommitSha,
   type CommitterTime,
   type ContributingEvent,
@@ -363,9 +364,23 @@ export interface StagedRepo {
 }
 
 /**
- * Builds the fixture repository under $TMPDIR. `.program/` is copied VERBATIM from the real
- * repository — read only, never written — so the exit test runs against the constitution as
- * ratified rather than against a convenient replica of it.
+ * INV-005 with the check it needs to be judged (ADR-0010). Only a person may add that line to the
+ * real `.program/` (INV-001), so until one has, the throwaway copy carries it. Once it is there this
+ * returns the text unchanged, and can be deleted.
+ */
+export function withInv005Check(invariantsYaml: string): string {
+  const all = unwrap(decodeInvariantsFile(parseYaml(invariantsYaml)));
+  if (all.find((a) => a.id === TARGET_ASSERTION)?.check !== undefined) return invariantsYaml;
+  return invariantsYaml.replace(
+    new RegExp(`(^- id: ${TARGET_ASSERTION}\\n(?:  .*\\n)*?  provenance: .*\\n)`, 'm'),
+    '$1  check: { kind: forbidden-imports, sets: [forge] }\n',
+  );
+}
+
+/**
+ * Builds the fixture repository under $TMPDIR. `.program/` is copied from the real repository —
+ * read only, never written — so the exit test runs against the constitution as ratified rather
+ * than against a convenient replica of it. The one line that may differ is `withInv005Check`'s.
  */
 export function stageInv005BreachRepo(programSource = join(REPO_ROOT, '.program')): StagedRepo {
   const dir = mkdtempSync(join(tmpdir(), 'gwtp-exit-v0-'));
@@ -379,6 +394,10 @@ export function stageInv005BreachRepo(programSource = join(REPO_ROOT, '.program'
   mkdirSync(join(dir, '.program'), { recursive: true });
   for (const entry of readdirSync(programSource).sort()) {
     copyFileSync(join(programSource, entry), join(dir, '.program', entry));
+    if (entry === 'invariants.yaml') {
+      const copy = join(dir, '.program', entry);
+      writeFileSync(copy, withInv005Check(readFileSync(copy, 'utf8')), 'utf8');
+    }
   }
 
   const shas: string[] = [];
@@ -607,12 +626,7 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
     // time via `Blind<T>` and at run time via `assertBlind` — before the judge sees anything.
     const sealed = unwrap(
       sealEvidence({
-        assertion: {
-          id: assertion.id,
-          statement: assertion.statement,
-          class: assertion.class,
-          scope: assertion.scope,
-        },
+        assertion: assertionView(assertion),
         charterExcerpt: charter.slice(0, 600),
         hunks: scoped,
         ring: 'hunk' as const,

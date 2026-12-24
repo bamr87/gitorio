@@ -62,6 +62,7 @@ import {
   verifyEventId,
   type Hunk,
   type SealedEvidence,
+  type RuleCheck,
 } from '../src/core/index.js';
 import {
   FORGE_MODULE_PATTERNS,
@@ -89,6 +90,7 @@ import {
   stageInv005BreachRepo,
   type CapturingDeliveryPort,
   type V0Run,
+  withInv005Check,
 } from '../scripts/demo-v0.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -175,15 +177,16 @@ function hunk(path: string, newStart: number, lines: readonly string[]): Hunk {
 /** A sealed bundle for the judge's unit tests. The seal is the real one — nothing bypasses it. */
 function sealFixture(
   hunks: readonly Hunk[],
-  klass: 'dependency' | 'boundary' = 'dependency',
+  check: RuleCheck | null = { kind: 'forbidden-imports', sets: ['forge'] },
 ): SealedEvidence {
   return unwrap(
     sealEvidence({
       assertion: {
         id: unwrap(parseAssertionId('INV-005')),
         statement: 'Engine core imports no forge-specific APIs; GitHub access lives in adapters/',
-        class: klass,
+        class: 'dependency',
         scope: [glob('src/core/**')],
+        ...(check === null ? {} : { check }),
       },
       charterExcerpt: 'fixture charter excerpt',
       hunks,
@@ -303,11 +306,11 @@ describe('the deterministic import-boundary judge (a slice of SEED-03)', () => {
     );
     expect(outOfScope.verdict).toBe('abstain');
 
-    const wrongClass = judgeImportBoundary(
-      sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])], 'boundary'),
+    const noCheck = judgeImportBoundary(
+      sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])], null),
     );
-    expect(wrongClass.verdict).toBe('abstain');
-    expect(wrongClass.rationale).toContain('class: dependency');
+    expect(noCheck.verdict).toBe('abstain');
+    expect(noCheck.rationale).toContain('carries no check');
   });
 
   it('reads `git show` output into hunks, including a new file and a `\\ No newline` marker', () => {
@@ -337,14 +340,15 @@ describe('the deterministic import-boundary judge (a slice of SEED-03)', () => {
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 
 describe('the staged INV-005 breach', () => {
-  it('lives in a throwaway repository under $TMPDIR, with a verbatim copy of the constitution', () => {
+  it('lives in a throwaway repository under $TMPDIR, with a copy of the constitution, INV-005\'s check aside', () => {
     expect(repoDir).not.toBe(REPO_ROOT);
     expect(repoDir.startsWith(REPO_ROOT)).toBe(false);
     for (const entry of readdirSync(PROGRAM_DIR).sort()) {
+      const real = readFileSync(join(PROGRAM_DIR, entry), 'utf8');
       expect(
         readFileSync(join(repoDir, '.program', entry), 'utf8'),
         `${entry} in the fixture differs from the real constitution`,
-      ).toBe(readFileSync(join(PROGRAM_DIR, entry), 'utf8'));
+      ).toBe(entry === 'invariants.yaml' ? withInv005Check(real) : real);
     }
   });
 
@@ -746,8 +750,9 @@ describe('a rejected proposal writes an affirmed precedent and raises precision 
 
   it('leaves `.program/` in the FIXTURE untouched — the machine proposes, a human ratifies', () => {
     for (const entry of readdirSync(PROGRAM_DIR).sort()) {
+      const real = readFileSync(join(PROGRAM_DIR, entry), 'utf8');
       expect(readFileSync(join(repoDir, '.program', entry), 'utf8')).toBe(
-        readFileSync(join(PROGRAM_DIR, entry), 'utf8'),
+        entry === 'invariants.yaml' ? withInv005Check(real) : real,
       );
     }
     expect(fixtureGit(['status', '--porcelain', '--', '.program']).trim()).toBe('');

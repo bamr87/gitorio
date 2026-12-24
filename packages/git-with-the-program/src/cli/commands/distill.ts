@@ -30,13 +30,10 @@ import { parse as parseYaml } from 'yaml';
 
 import type {
   Assertion,
-  AssertionClass,
   CandidateAssertion,
   CommitterTime,
   ContractError,
   Hunk,
-  Judge,
-  JudgeRef,
   Precedent,
   RatifiedAssertion,
 } from '../../core/index.js';
@@ -47,14 +44,7 @@ import {
   parseUnifiedDiff,
 } from '../../core/index.js';
 import { GitRefEventStore, createGitExec, type GitExec } from '../../ledger/index.js';
-import {
-  IMPORT_BOUNDARY_JUDGE,
-  PATH_BOUNDARY_JUDGE,
-  SCHEMA_CONFORMANCE_JUDGE,
-  importBoundaryJudge,
-  pathBoundaryJudge,
-  schemaConformanceJudge,
-} from '../../judge/index.js';
+import { seatForCheck } from '../../judge/index.js';
 import {
   DEFAULT_BACKFILL_BUDGET,
   DEFAULT_FACT_BASE_CONFIG,
@@ -476,13 +466,6 @@ const BACKFILL_USAGE = [
   '',
 ].join('\n');
 
-/** spec 03 §1: one deterministic magistrate per assertion class (mirrors src/cli/commands/judge.ts). */
-const DETERMINISTIC_BY_CLASS: Partial<Record<AssertionClass, { readonly ref: JudgeRef; readonly judge: Judge }>> = {
-  boundary: { ref: PATH_BOUNDARY_JUDGE, judge: pathBoundaryJudge },
-  dependency: { ref: IMPORT_BOUNDARY_JUDGE, judge: importBoundaryJudge },
-  convention: { ref: SCHEMA_CONFORMANCE_JUDGE, judge: schemaConformanceJudge },
-};
-
 async function showHunks(git: GitExec, sha: string): Promise<readonly Hunk[]> {
   const r = await git(['-c', 'core.quotePath=false', 'show', '--format=', '--no-renames', '--no-color', '-U3', sha]);
   return parseUnifiedDiff(r.stdout);
@@ -568,9 +551,9 @@ async function runBackfill(argv: readonly string[]): Promise<number> {
       skipped.push({ id: ratified.id, why: `enforcement ${ratified.enforcement} needs a seated model (offline backfill replays deterministic only)` });
       continue;
     }
-    const seat = DETERMINISTIC_BY_CLASS[ratified.class];
-    if (seat === undefined) {
-      skipped.push({ id: ratified.id, why: `class ${ratified.class} has no deterministic judge` });
+    const seat = seatForCheck(ratified.check);
+    if (seat === null) {
+      skipped.push({ id: ratified.id, why: 'it carries no check for a judge to read (ADR-0010)' });
       continue;
     }
     seated.push({ assertion: ratified, tier: backfillTierOf(ratified.enforcement), ref: seat.ref, judge: seat.judge });

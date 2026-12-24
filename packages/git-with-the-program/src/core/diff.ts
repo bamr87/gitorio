@@ -88,3 +88,17 @@ export function parseUnifiedDiff(diff: string): readonly Hunk[] {
   flush();
   return hunks;
 }
+
+/**
+ * Git names files from the top of the repository; a program's scopes are relative to the folder that
+ * holds its `.program/`. `prefix` is `git rev-parse --show-prefix` there: `a/b/`, or empty when that
+ * folder is the top. A file outside it is outside every scope, and is dropped.
+ */
+export function rebaseHunks(hunks: readonly Hunk[], prefix: string): readonly Hunk[] {
+  if (prefix === '') return hunks;
+  return hunks.flatMap((h) => {
+    if (!h.path.startsWith(prefix)) return [];
+    const path = parseRepoPath(h.path.slice(prefix.length));
+    return path.ok ? [{ ...h, path: path.value }] : [];
+  });
+}

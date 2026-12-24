@@ -174,6 +174,7 @@ const CORE_SCOPE_VIEW: AssertionView = {
   statement: 'Engine core imports no forge-specific APIs; GitHub access lives in adapters/',
   class: 'dependency',
   scope: [glob('src/core/**')] as unknown as NonEmptyReadonlyArray<PathGlob>,
+  check: { kind: 'forbidden-imports', sets: ['forge'] },
 };
 
 describe('nexusChangeSource through assembleEvidence + sealEvidence', () => {

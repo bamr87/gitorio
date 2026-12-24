@@ -60,7 +60,7 @@ import type {
   DriftVerdict,
   Verdict,
 } from '../../core/verdict.js';
-import { postImageLines, type PostImageLine } from './imports.js';
+import { noSuchCheck, postImageLines, type PostImageLine } from './imports.js';
 
 // ---------------------------------------------------------------------------
 // Judge identity (spec 03 §6: changing the id is seating a new judge)
@@ -81,10 +81,9 @@ export const SCHEMA_CONFORMANCE_JUDGE: JudgeRef = {
 const CERTAIN: Confidence = unwrap(parseConfidence(1));
 
 /**
- * The one class this procedure rules on. Another class handed here gets `abstain` — out of
- * jurisdiction is insufficiency, not innocence (spec 03 §4, OPEN-QUESTIONS Q-59).
+ * This procedure rules on rules that carry this check, and on no others (ADR-0010).
  */
-const JUDGED_CLASS = 'convention' as const;
+const JUDGED_CHECK = 'schema-conformance' as const;
 
 /**
  * A malformed or schema-invalid artifact plainly fails "validates against its schema": a
@@ -352,13 +351,8 @@ export function judgeSchemaConformance(sealed: SealedEvidence): Verdict {
   const view = sealed.bundle.assertion;
   const key: AccumulatorKey = view.id;
 
-  if (view.class !== JUDGED_CLASS) {
-    return abstention(
-      key,
-      `the schema-conformance check rules on \`class: ${JUDGED_CLASS}\` assertions; ` +
-        `${view.id} is \`class: ${view.class}\`. Escalate rather than assume compliance ` +
-        '(spec 03 §4).',
-    );
+  if (view.check?.kind !== JUDGED_CHECK) {
+    return abstention(key, noSuchCheck(view, 'schema-conformance', JUDGED_CHECK));
   }
 
   const hunks = scopedHunks(view.scope, sealed.bundle.hunks);

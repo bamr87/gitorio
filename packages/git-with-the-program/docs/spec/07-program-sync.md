@@ -1,6 +1,6 @@
 # Spec 07 — Keeping the Program in Step with the Constitution
 
-Status: Implemented (v0) for §1–§5; designed only for §6–§7 · Decision: [ADR-0009](../adr/0009-program-derived-from-constitution.md) · Code: `src/program/**`, `src/cli/commands/program.ts`
+Status: Implemented (v0) for §1–§6; designed only for §7 · Decision: [ADR-0009](../adr/0009-program-derived-from-constitution.md) · Code: `src/program/**`, `src/cli/commands/program.ts`
 
 ## 1. Two documents, one direction
 
@@ -52,14 +52,11 @@ gwtp program sync --check          # in CI
 gwtp program show                  # what holds, and where it came from
 ```
 
-## 6. Judging a change (designed, not built)
+## 6. Judging a change
 
-A derived rule is loaded and tracked today, but mostly not evaluated:
+A derived rule starts with no `check`, so a change to its files is `undecided`, never `kept`. To make it enforceable, a person gives it three things in `.program/invariants.yaml`: a real `scope`, a `check`, and `enforcement: deterministic` if the check covers the whole rule. The sync leaves all three alone, and says so when a rule that has a check is reworded.
 
-- `enforcement: judgment` needs a model judge, and none is seated. The verdict is `abstain`.
-- `enforcement: deterministic` picks a built-in judge by `class`, and that judge does not read the statement. The import judge knows only forge libraries, so it returns `aligned` for a rule about any other import, broken or not. **Do not mark a derived rule `deterministic` until this is fixed.**
-
-The fix is for an assertion to carry its own check (a forbidden import list, a protected path), and for a judge to abstain when it has no check for the rule it was handed.
+`gwtp judge --all --diff <file>` then says what a change does to every rule. A rule nothing can check is asked of JEV as a typed question, and the answer is advice. Both are in spec 03 §8.
 
 ## 7. Evaluating the agents that commit (designed, not built)
 

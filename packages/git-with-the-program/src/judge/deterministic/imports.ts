@@ -49,14 +49,18 @@
 // A third reader appearing is the thing to notice. The regexes are deliberately the same shape
 // so a reader of one recognises the other; the semantics are not interchangeable.
 
+import { isBuiltin } from 'node:module';
+import { posix } from 'node:path';
+
 import { isNonEmpty, type NonEmptyReadonlyArray } from '../../core/brand.js';
 import { scopedHunks, type Hunk } from '../../core/change.js';
+import type { ForbiddenImportsCheck } from '../../core/check.js';
 // TYPE-ONLY, and load-bearing that it stays that way — see the header.
 import type { AssertionView, Judge, SealedEvidence } from '../../core/evidence.js';
 import type { JudgeRef } from '../../core/event.js';
 import type { AccumulatorKey } from '../../core/ids.js';
 import { parseJudgeId } from '../../core/ids.js';
-import type { RepoPath } from '../../core/paths.js';
+import { matchesScope, parseRepoPath, type RepoPath } from '../../core/paths.js';
 import { type Parsed, unwrap } from '../../core/result.js';
 import { compareSeverity, type SeverityOrdinal } from '../../core/severity.js';
 import { parseCitation, parseConfidence } from '../../core/verdict.js';
@@ -93,13 +97,12 @@ export const IMPORT_BOUNDARY_JUDGE: JudgeRef = {
 export const CERTAIN: Confidence = unwrap(parseConfidence(1));
 
 /**
- * spec 01 §3 gives every assertion a `class`, and this procedure can only rule on ONE of them.
- * An assertion of another class handed to this judge gets an `abstain` — "honest insufficiency"
- * (spec 03 §4) — rather than a fabricated `aligned`, which would be a compliance the ledger
- * counts and ships as evidence quality (spec 02 §4). Out of jurisdiction is insufficiency, not
- * innocence. See docs/spec/OPEN-QUESTIONS.md Q-59.
+ * This procedure rules on rules that carry this check, and on no others. It used to go by `class`
+ * and compare every `dependency` rule with the forge list below, so a change that broke a rule
+ * about any other import was certified `aligned` (ADR-0010). A rule it cannot read gets an
+ * `abstain`: out of jurisdiction is insufficiency, not innocence (OPEN-QUESTIONS Q-59).
  */
-export const JUDGED_CLASS = 'dependency' as const;
+export const JUDGED_CHECK = 'forbidden-imports' as const;
 
 // ---------------------------------------------------------------------------
 // What counts as a forge
@@ -255,6 +258,56 @@ export function forgeModuleOf(specifier: string): ForgeModulePattern | null {
 }
 
 // ---------------------------------------------------------------------------
+// What the rule forbids
+// ---------------------------------------------------------------------------
+
+/** What an import ran into: an entry of the forge list, or an entry of the rule's own check. */
+export interface ForbiddenImport {
+  readonly id: string;
+  readonly family: ForgeFamily | 'module' | 'path' | 'third-party';
+  readonly why: string;
+}
+
+const bare = (name: string): string => name.replace(/^node:/, '');
+
+/** The files a relative import may mean: `./a.js` is usually `a.ts`, and `./a` may be `a/index.ts`. */
+function importedPaths(from: RepoPath, specifier: string): readonly RepoPath[] {
+  const target = posix.join(posix.dirname(from), specifier.replace(/[?#].*$/, ''));
+  const stem = target.replace(/\.(m|c)?[jt]sx?$/, '');
+  return [target, `${stem}.ts`, `${stem}.tsx`, `${stem}.js`, `${stem}/index.ts`, `${stem}/index.js`].flatMap((p) => {
+    const parsed = parseRepoPath(p);
+    return parsed.ok ? [parsed.value] : [];
+  });
+}
+
+/** The first thing in the rule's check that forbids this import, or `null`. Pure and total. */
+export function forbiddenBy(
+  check: ForbiddenImportsCheck,
+  from: RepoPath,
+  specifier: string,
+): ForbiddenImport | null {
+  const relative = /^\.{1,2}(\/|$)/.test(specifier);
+  if (relative) {
+    const paths = check.paths ?? [];
+    const hit = paths.find((g) => importedPaths(from, specifier).some((p) => matchesScope([g], p)));
+    if (hit !== undefined) return { id: hit, family: 'path', why: `The rule forbids importing \`${hit}\` here.` };
+  } else {
+    const name = bare(normalizeImportSpecifier(specifier));
+    const hit = check.modules?.find((m) => name === bare(m) || name.startsWith(`${bare(m)}/`));
+    if (hit !== undefined) return { id: hit, family: 'module', why: `The rule forbids importing \`${hit}\` here.` };
+  }
+  if (check.sets?.includes('forge') === true) {
+    const forge = forgeModuleOf(specifier);
+    if (forge !== null) return forge;
+  }
+  // `@/x`, `~/x` and `#x` are how a repository names its own files, not packages.
+  if (check.sets?.includes('third-party') === true && !relative && !/^(\/|@\/|~|#)/.test(specifier) && !isBuiltin(specifier)) {
+    return { id: 'third-party', family: 'third-party', why: 'The rule allows only the standard library here.' };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // The severity ladder (ADR-0005: four anchors, never a bare float)
 // ---------------------------------------------------------------------------
 
@@ -340,7 +393,7 @@ export interface ImportOffence {
   readonly line: number;
   readonly specifier: string;
   readonly form: ImportForm;
-  readonly pattern: ForgeModulePattern;
+  readonly pattern: ForbiddenImport;
   readonly severity: SeverityOrdinal;
   /** The offending line, trimmed, for the rationale. */
   readonly source: string;
@@ -388,18 +441,26 @@ function scanStatements(text: string): readonly Located[] {
   return found;
 }
 
+/** `findForbiddenImports` for the forge list alone. */
+export function findForgeImports(hunks: readonly Hunk[]): readonly ImportOffence[] {
+  return findForbiddenImports(hunks, { kind: 'forbidden-imports', sets: ['forge'] });
+}
+
 /**
- * Every forge import this diff INTRODUCED, one offence per specifier occurrence.
+ * Every forbidden import this diff INTRODUCED, one offence per specifier occurrence.
  *
  * Only offences whose specifier lands on an ADDED line are reported. A judge rules on the
- * change it was shown (spec 03 §3), and a forge import that was already there and merely rode
+ * change it was shown (spec 03 §3), and an import that was already there and merely rode
  * along as context is not something this diff did — it is the state of the repository, which is
  * what the obsolescence sweep and a full-tree run are for (spec 02 §7).
  *
  * Pure: no fs, no clock, no randomness. Same hunks, same offences, forever — which is what
  * makes the rationale (and therefore the ledger event's content hash) stable across runs.
  */
-export function findForgeImports(hunks: readonly Hunk[]): readonly ImportOffence[] {
+export function findForbiddenImports(
+  hunks: readonly Hunk[],
+  check: ForbiddenImportsCheck,
+): readonly ImportOffence[] {
   const offences: ImportOffence[] = [];
 
   for (const hunk of hunks) {
@@ -417,7 +478,7 @@ export function findForgeImports(hunks: readonly Hunk[]): readonly ImportOffence
     const text = lines.map((l) => l.text).join('\n');
 
     for (const hit of scanStatements(text)) {
-      const pattern = forgeModuleOf(hit.specifier);
+      const pattern = forbiddenBy(check, hunk.path, hit.specifier);
       if (pattern === null) continue;
 
       let index = 0;
@@ -462,6 +523,14 @@ function offenceLabel(path: RepoPath, line: number): string {
   return `${path}:${line}`;
 }
 
+/** Why a deterministic judge has nothing to say about a rule. Shared by the three of them. */
+export function noSuchCheck(view: AssertionView, judge: string, kind: string): string {
+  return (
+    `the ${judge} judge rules on assertions that carry \`check: ${kind}\`; ${view.id} carries ` +
+    `${view.check === undefined ? 'no check' : `\`check: ${view.check.kind}\``}. Escalate rather than assume compliance (spec 03 §4).`
+  );
+}
+
 function abstention(assertion: AccumulatorKey, rationale: string): AbstainVerdict {
   return { assertion, verdict: 'abstain', confidence: CERTAIN, rationale };
 }
@@ -485,10 +554,11 @@ export function renderImportRationale(
   offences: NonEmptyReadonlyArray<ImportOffence>,
   severity: SeverityOrdinal,
 ): string {
+  const isForge = (o: ImportOffence): boolean => FORGE_MODULE_PATTERNS.some((p) => p === o.pattern);
   const lines: string[] = [
     `${view.id} — ${view.statement}`,
     '',
-    `This change introduces ${offences.length} forge-specific import(s) inside the assertion's ` +
+    `This change introduces ${offences.length} ${offences.every(isForge) ? 'forge-specific' : 'forbidden'} import(s) inside the assertion's ` +
       `scope (${view.scope.join(', ')}). Anchored severity \`${severity}\` is the worst rung ` +
       'among them (ADR-0005: four anchors, never a bare float).',
     '',
@@ -500,6 +570,7 @@ export function renderImportRationale(
         `\n    ${o.source}\n    ${o.pattern.why}`,
     );
   }
+  if (!offences.some(isForge)) return lines.join('\n');
   lines.push(
     '',
     'Remedy: declare a PORT in the engine and put the forge call behind it in `adapters/`. ' +
@@ -510,6 +581,10 @@ export function renderImportRationale(
   return lines.join('\n');
 }
 
+const SOURCE = /\.(m|c)?[jt]sx?$/;
+/** Files that cannot import anything, so not reading them hides nothing. */
+const INERT = /\.(md|txt|json|jsonc|ya?ml|toml|csv|css|scss|svg|png|jpe?g|gif|webp|ico|snap)$/;
+
 /**
  * THE JUDGE. `SealedEvidence` in, `Verdict` out — the one signature every rung of the ladder
  * implements (src/core/evidence.ts). Because `sealEvidence` is the only minter of the parameter
@@ -518,10 +593,10 @@ export function renderImportRationale(
  * is unconstructable rather than merely invalid (INV-004).
  *
  * Total. Four outcomes, and each says something different:
- *   abstain  — wrong assertion class, or nothing in scope: honest insufficiency (spec 03 §4),
- *              and the least-committal answer to OPEN-QUESTIONS Q-59. Never accumulates.
- *   aligned  — in-scope hunks, no forge import. Counted, subtracts nothing (spec 02 §4).
- *   drift    — a forge import was introduced.
+ *   abstain  — the rule carries no such check, nothing is in scope, or a file in scope is in a
+ *              language this reader does not know: honest insufficiency (spec 03 §4, Q-59).
+ *   aligned  — every source file in scope was read, and none gained a forbidden import.
+ *   drift    — a forbidden import was introduced.
  * `regression` is deliberately never emitted: it requires a `PRE-id` (spec 03 §7) and case law
  * is not something a specifier list can read.
  */
@@ -529,13 +604,8 @@ export function judgeImportBoundary(sealed: SealedEvidence): Verdict {
   const view = sealed.bundle.assertion;
   const key: AccumulatorKey = view.id;
 
-  if (view.class !== JUDGED_CLASS) {
-    return abstention(
-      key,
-      `the import-boundary check rules on \`class: ${JUDGED_CLASS}\` assertions; ` +
-        `${view.id} is \`class: ${view.class}\`. Escalate rather than assume compliance ` +
-        '(spec 03 §4).',
-    );
+  if (view.check?.kind !== JUDGED_CHECK) {
+    return abstention(key, noSuchCheck(view, 'import-boundary', JUDGED_CHECK));
   }
 
   const hunks = scopedHunks(view.scope, sealed.bundle.hunks);
@@ -549,8 +619,17 @@ export function judgeImportBoundary(sealed: SealedEvidence): Verdict {
     );
   }
 
-  const offences = findForgeImports(hunks);
-  if (!isNonEmpty(offences)) return alignment(key);
+  const offences = findForbiddenImports(hunks, view.check);
+  if (!isNonEmpty(offences)) {
+    const unread = [...new Set(hunks.map((h) => h.path).filter((p) => !SOURCE.test(p) && !INERT.test(p)))];
+    if (unread.length > 0) {
+      return abstention(key, `this check reads JavaScript and TypeScript imports only, so it cannot say what ${unread.join(', ')} imports.`);
+    }
+    if (!hunks.some((h) => SOURCE.test(h.path))) {
+      return abstention(key, `no source file in ${view.id}'s scope changed, so there are no imports to rule on.`);
+    }
+    return alignment(key);
+  }
 
   // One citation per offending line, deduplicated and ordered — "no citation, no verdict"
   // (ADR-0005, INV-004). Each is minted through `parseCitation`, so an offence on a malformed
@@ -576,7 +655,7 @@ export function judgeImportBoundary(sealed: SealedEvidence): Verdict {
   if (!isNonEmpty(evidence) || !isNonEmpty(citable)) {
     return abstention(
       key,
-      `a forge-specific import was found in ${view.id}'s scope, but on a hunk whose line ` +
+      `a forbidden import was found in ${view.id}'s scope, but on a hunk whose line ` +
         'numbering the citation contract cannot express (a 1-based span). A violation without a ' +
         'citable span is honest insufficiency, not a pass (INV-004, spec 03 §4).',
     );
