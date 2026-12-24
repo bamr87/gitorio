@@ -32,6 +32,8 @@ exclude: |
     (.*/)?CHANGELOG\.md|
     (.*/)?fleet\.manifest\.yml
     # repo:
+    |app/public/maps/.*
+    |examples/compiled/.*
   )$
 
 repos:
