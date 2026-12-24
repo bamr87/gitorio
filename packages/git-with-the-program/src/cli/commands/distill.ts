@@ -227,7 +227,7 @@ async function runFacts(argv: readonly string[]): Promise<number> {
     commitsWalked: factBase.watermark.commitsWalked,
     mergesWalked: factBase.watermark.mergesWalked,
     epochs: segmentation.epochs.length,
-    negativeSpaceProofs: s.negativeSpace.map((n) => ({ scope: n.probe.scope, held: n.held, commitsChecked: n.commitsChecked })),
+    negativeSpaceProofs: s.negativeSpace.map((n) => ({ scope: n.probe.scope, held: n.held, commitsChecked: n.commitsChecked, filesScanned: n.filesScanned })),
     reverts: s.litigation.reverts.length,
     manifestEvents: s.manifests.events.length,
     docSnapshots: s.docs.snapshots.length,
@@ -241,7 +241,7 @@ async function runFacts(argv: readonly string[]): Promise<number> {
   out(`fact base written to ${displayPath(written.value)}`);
   out(`  commits walked   ${summary.commitsWalked} (${summary.mergesWalked} merge(s))`);
   out(`  epochs           ${summary.epochs}`);
-  out(`  negative space   ${summary.negativeSpaceProofs.map((p) => `${p.scope}=${p.held ? 'held' : 'BREACHED'}`).join(', ') || '(none)'}`);
+  out(`  negative space   ${summary.negativeSpaceProofs.map((p) => `${p.scope}=${p.held ? 'held' : p.filesScanned === 0 ? 'no files in scope' : 'BREACHED'}`).join(', ') || '(none)'}`);
   out(`  reverts          ${summary.reverts}`);
   out(`  manifest events  ${summary.manifestEvents}`);
   out(`  doc snapshots    ${summary.docSnapshots}`);

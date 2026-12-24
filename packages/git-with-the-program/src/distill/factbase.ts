@@ -390,7 +390,10 @@ export interface BoundaryBreach {
  */
 export interface NegativeSpaceProof {
   readonly probe: BoundaryProbe;
-  /** true = the forbidden thing was NEVER introduced across the whole range. */
+  /**
+   * true = the forbidden thing was NEVER introduced across the whole range. Always false when
+   * `filesScanned` is 0: a proof that looked at nothing is not one.
+   */
   readonly held: boolean;
   /** Exhaustiveness witness: how many commits were checked to prove it. */
   readonly commitsChecked: number;
@@ -399,7 +402,7 @@ export interface NegativeSpaceProof {
   /** The violation-free span, feeding the empirical precision seed (spec 04 §5). */
   readonly spanFrom: CommitterTime | null;
   readonly spanTo: CommitterTime | null;
-  /** null iff held; otherwise the first commit that broke the boundary. */
+  /** The first commit that broke the boundary; null when it held, or when nothing was scanned. */
   readonly firstBreach: BoundaryBreach | null;
   readonly regularity: RegularityKey;
 }

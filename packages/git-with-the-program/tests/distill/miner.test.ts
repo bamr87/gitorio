@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { parseCommitSha, parseEpochId, unwrap } from '../../src/core/index.js';
+import { parseCommitSha, parseEpochId, parsePathGlob, unwrap } from '../../src/core/index.js';
 import {
   DEFAULT_FACT_BASE_CONFIG,
   DISPERSION_MARKER,
@@ -276,6 +276,21 @@ describe('SEED-04 pass one — the deterministic fact miner (spec 04 §2)', () =
     expect(
       Date.parse(proof?.spanFrom as string) <= Date.parse(proof?.spanTo as string),
     ).toBe(true);
+  });
+
+  it('does not call a boundary held when no file was in scope to scan', async () => {
+    const scope = unwrap(parsePathGlob('no-such-folder/**'));
+    const mined = await mineFactBase(createGitExec({ cwd: fx.dir }), {
+      range: { from: null, to: 'HEAD' },
+      boundaries: boundariesOf(fx),
+      config: {
+        ...DEFAULT_FACT_BASE_CONFIG,
+        boundaryProbes: DEFAULT_FACT_BASE_CONFIG.boundaryProbes.map((p) => ({ ...p, scope })),
+      },
+    });
+    if (!mined.ok) throw new Error('walk stopped');
+    const [proof] = mined.value.synthesizable.negativeSpace;
+    expect(proof).toMatchObject({ held: false, filesScanned: 0, firstBreach: null, spanTo: null });
   });
 
   it('builds an import graph per epoch boundary with relative edges resolved intra-repo', () => {

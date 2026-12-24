@@ -969,6 +969,10 @@ async function proveNegativeSpaceForProbe(
     }
   }
 
+  // A probe that scanned no file has shown nothing. Without this, a repository with no `core/` at
+  // all "proves" that its core imports nothing, over its whole history.
+  if (filesScanned === 0) held = false;
+
   const spanFrom = firstScopeTime;
   const spanTo = held ? (firstScopeTime === null ? null : tipTime) : (firstBreach?.committerTime ?? null);
   return {

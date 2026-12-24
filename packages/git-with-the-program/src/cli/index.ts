@@ -53,8 +53,8 @@ const COMMANDS: Readonly<Record<string, CommandSpec>> = {
     load: () => import('./commands/distill.js'),
   },
   program: {
-    summary: 'Inspect the normative store: assertions, precedents, scope, manifest',
-    seed: 'SEED-01',
+    summary: 'show | init | sync — the normative store, kept in step with the constitution',
+    seed: 'spec 07',
     load: () => import('./commands/program.js'),
   },
   upkeep: {
