@@ -88,7 +88,9 @@ describe('gwtp upkeep (offline, against this repository)', () => {
     expect(stdout).toContain('upkeep');
   });
 
-  it('plan → check → fill → apply (dry run) → report', async () => {
+  // What this plan holds depends on the clone: its tags decide whether there is anything to
+  // apply. So it asserts only what is true of every plan; the next test covers `apply`.
+  it('plan → check → fill → apply → report', async () => {
     const plan = join(dir, 'plan.json');
     const outcomes = join(dir, 'outcomes.json');
 
@@ -106,13 +108,25 @@ describe('gwtp upkeep (offline, against this repository)', () => {
     const filled = JSON.parse(readFileSync(plan, 'utf8')) as UpkeepPlan;
     expect(filled.content.every((c) => c.status === 'fallback')).toBe(true);
 
-    stdout = '';
     expect(await run(['apply', '--root', REPO_ROOT, '--plan', plan, '--outcomes', outcomes])).toBe(0);
-    expect(stderr).toContain('dry run');
     const out = JSON.parse(readFileSync(outcomes, 'utf8')) as { status: string }[];
     expect(out.every((o) => o.status === 'planned')).toBe(true);
 
     expect(await run(['report', '--root', REPO_ROOT, '--plan', plan, '--in-tree'])).toBe(0);
+  });
+
+  it('apply without --yes says it is a dry run and only plans the actions', async () => {
+    const plan = join(dir, 'actions.json');
+    const outcomes = join(dir, 'actions-outcomes.json');
+    const base = planUpkeep(planInput({ host: hostFacts({ topics: [] }) }));
+    expect(base.actions.length).toBeGreaterThan(0);
+    writeFileSync(plan, JSON.stringify(base));
+
+    expect(await run(['apply', '--root', REPO_ROOT, '--plan', plan, '--outcomes', outcomes])).toBe(0);
+    expect(stderr).toContain('dry run');
+    const out = JSON.parse(readFileSync(outcomes, 'utf8')) as { status: string }[];
+    expect(out).toHaveLength(base.actions.length);
+    expect(out.every((o) => o.status === 'planned')).toBe(true);
   });
 
   it('check fails on an agent edit that breaks a content contract', async () => {

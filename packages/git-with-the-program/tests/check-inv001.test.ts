@@ -283,7 +283,7 @@ function headerOutput(c: CommitRecord): string {
   );
 }
 
-/** Byte-faithful `git show -c --no-renames --name-only -z --format= <sha>` output. */
+/** Byte-faithful `git show -c --no-renames --no-relative --name-only -z --format= <sha>` output. */
 function namesOutput(c: CommitRecord): string {
   return c.paths.length === 0 ? '' : c.paths.join(NUL) + NUL;
 }
@@ -369,6 +369,8 @@ function fakeGit(repo: {
   readonly revList?: readonly string[];
   readonly commits?: Readonly<Record<string, CommitRecord>>;
   readonly fail?: readonly string[];
+  /** Where the package sits in the repository; empty when it is the repository. */
+  readonly prefix?: string;
 }): GitPort & { readonly calls: string[][] } {
   const calls: string[][] = [];
   return {
@@ -379,6 +381,7 @@ function fakeGit(repo: {
       for (const f of repo.fail ?? []) {
         if (joined.includes(f)) throw new Error(`fake git refused: ${joined}`);
       }
+      if (args[0] === 'rev-parse' && args[1] === '--show-prefix') return `${repo.prefix ?? ''}\n`;
       if (args[0] === 'rev-parse') {
         const rev = (args[3] ?? '').replace(/\^\{commit\}$/, '');
         const hit = repo.resolve?.[rev];
@@ -457,6 +460,35 @@ describe('readCommits', () => {
     const commits = readCommits({ kind: 'single', head: a.sha, label: 'x', note: 'y' }, port);
     expect(commits).toHaveLength(1);
     expect(port.calls.some((c) => c[0] === 'rev-list')).toBe(false);
+  });
+});
+
+describe('a package inside a larger repository', () => {
+  const PREFIX = 'packages/git-with-the-program/';
+  const plan = { kind: 'range', base: BASE_SHA, head: HEAD_SHA, label: 'x' } as const;
+  const read = (paths: readonly string[], prefix: string): readonly string[] | undefined => {
+    const c = commit({ ...BOT, sha: '1'.repeat(40), paths });
+    const port = fakeGit({ prefix, revList: [c.sha], commits: { [c.sha]: c } });
+    return readCommits(plan, port)[0]?.paths;
+  };
+
+  it('finds the program under the package folder, where git reports it', () => {
+    expect(read([`${PREFIX}.program/scope.yaml`, `${PREFIX}src/a.ts`], PREFIX)).toEqual([
+      '.program/scope.yaml',
+      'src/a.ts',
+    ]);
+  });
+
+  it("leaves the containing repository's own .program/ to that repository", () => {
+    expect(read(['.program/charter.md', 'packages/other/.program/charter.md'], PREFIX)).toEqual([]);
+  });
+
+  it('changes nothing when the package is the repository', () => {
+    expect(read(['.program/charter.md'], '')).toEqual(['.program/charter.md']);
+  });
+
+  it('RAISES on a prefix it cannot read — a wrong scope matches nothing, which looks clean', () => {
+    expect(() => read(['.program/charter.md'], 'packages/gwtp')).toThrow(/not a folder prefix/);
   });
 });
 
@@ -554,6 +586,7 @@ describe('main() exit codes — 0 clean · 1 violated · 2 could not look', () =
   it('exits 2 when git output cannot be framed — never 0', () => {
     const port: GitPort = {
       run(args) {
+        if (args[1] === '--show-prefix') return '\n';
         if (args[0] === 'rev-parse') return `${args[3]?.replace(/\^\{commit\}$/, '')}\n`;
         if (args[0] === 'rev-list') return `${'1'.repeat(40)}\n`;
         // A truncated header: git answered, but not with four identity separators.
