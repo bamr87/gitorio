@@ -41,9 +41,20 @@
 // the path list arrives from a separate `-z` call where git itself does the NUL-terminating.
 // A commit whose header does not yield its four identity fields is a framing FAILURE and
 // raises, i.e. exit 2. It is never silently a commit that touched nothing.
+//
+// WHERE THE PROGRAM LIVES
+//
+// git names paths from the top of the REPOSITORY, and this package is a subfolder of one: its
+// program is `packages/git-with-the-program/.program/`, not `.program/`. Matched as git prints
+// them, no path would ever be in scope and the check would pass every time. So paths are
+// rebased onto this package (`programRelativePaths`) before anything looks at them. git's own
+// `--relative` is NOT used for that: `git show -c --relative` ignores it for a merge commit,
+// which would reopen the conflict-resolution hole `NAMES_FLAGS` closes.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 // ────────────────────────────────────────────────────────────────────────────────────────
@@ -51,8 +62,9 @@ import { parseArgs } from 'node:util';
 // ────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * INV-001's scope is the glob `.program/**` — the program store at the repo root, and only
- * there. A nested `vendor/x/.program/` belongs to some other repo's constitution, not ours.
+ * INV-001's scope is the glob `.program/**` — the program store at this package's root, and
+ * only there. A nested `vendor/x/.program/` belongs to some other repo's constitution, not ours,
+ * and so does one at the top of a repository that merely contains this package.
  *
  * `.program` itself (the directory entry, no trailing slash) is not a file git can report as
  * touched, so prefix matching on `.program/` is exactly the glob.
@@ -161,7 +173,7 @@ export interface CommitRecord {
   readonly committerEmail: string;
   /** Raw commit message, trailers included — that is where Co-Authored-By hides. */
   readonly message: string;
-  /** Repo-relative paths the commit touched (POSIX separators). */
+  /** Paths the commit touched inside this package, relative to it (POSIX separators). */
   readonly paths: readonly string[];
 }
 
@@ -307,8 +319,12 @@ const HEADER_FORMAT = '%an%x00%ae%x00%cn%x00%ce%x00%B';
  * `-z` means git NUL-terminates each path and never applies its C-style quoting, so a path
  * containing a quote, a backslash or a newline arrives verbatim and there is nothing to
  * unescape — one fewer parser between a governance check and the truth.
+ *
+ * `--no-relative` so a `diff.relative=true` in someone's git config cannot change what the
+ * paths are relative to. They are always from the top of the repository, for merges too, and
+ * `programRelativePaths` does the rebasing.
  */
-const NAMES_FLAGS = ['-c', '--no-renames', '--name-only', '-z', '--format='];
+const NAMES_FLAGS = ['-c', '--no-renames', '--no-relative', '--name-only', '-z', '--format='];
 
 export class CheckError extends Error {}
 
@@ -430,6 +446,26 @@ export function parseNulPaths(raw: string): readonly string[] {
     .filter((s) => s.length > 0);
 }
 
+/**
+ * `git rev-parse --show-prefix`: where the package sits in the repository, as `a/b/` — or the
+ * empty string when the package IS the repository. Any other shape raises: a prefix this check
+ * misreads is a scope nothing matches, and that reads as "clean".
+ */
+export function parsePrefix(raw: string): string {
+  const prefix = raw.replace(/\r?\n$/, '');
+  if (prefix.length > 0 && !prefix.endsWith('/')) {
+    throw new CheckError(
+      `git rev-parse --show-prefix produced ${JSON.stringify(prefix.slice(0, 80))}, which is not a folder prefix`,
+    );
+  }
+  return prefix;
+}
+
+/** Repository paths → package paths. A path outside the package is outside INV-001's scope. */
+export function programRelativePaths(paths: readonly string[], prefix: string): readonly string[] {
+  return paths.filter((p) => p.startsWith(prefix)).map((p) => p.slice(prefix.length));
+}
+
 export interface RangeRequest {
   readonly baseRev: string | null;
   readonly headRev: string;
@@ -443,7 +479,7 @@ const ZERO_SHA = '0000000000000000000000000000000000000000';
  * Precedence, highest first:
  *   1. `--range <a>..<b>`
  *   2. `--base <ref>`            → `<ref>..HEAD`
- *   3. `$GWTP_INV001_RANGE`      → `<a>..<b>` (how .github/workflows/ci.yml passes a push range)
+ *   3. `$GWTP_INV001_RANGE`      → `<a>..<b>` (an explicit override, for CI or a local run)
  *   4. GitHub Actions pull_request: `origin/$GITHUB_BASE_REF..$GITHUB_SHA`
  *   5. GitHub Actions push:      `<event.before>..$GITHUB_SHA` from $GITHUB_EVENT_PATH
  *   6. `origin/main..HEAD`       (local default)
@@ -572,7 +608,7 @@ export function planWalk(req: RangeRequest, port: GitPort): Plan {
 /**
  * Reads the plan's commits, ONE GIT CALL PER COMMIT for the header and one for the paths.
  *
- * That is 2N+1 subprocesses instead of 1, which is the price of having no cross-record
+ * That is 2N+2 subprocesses instead of 1, which is the price of having no cross-record
  * framing for an author to break. On the ranges this check actually walks — a PR's commits, a
  * push's commits — N is small, and INV-001 is `precision: 1.0, budget: 1.0`: one breach fires
  * immediately, so the check being right matters more than the check being fast.
@@ -580,6 +616,7 @@ export function planWalk(req: RangeRequest, port: GitPort): Plan {
  * `--` terminates the rev list so a ref that looks like a path cannot be reinterpreted.
  */
 export function readCommits(plan: Plan, port: GitPort): readonly CommitRecord[] {
+  const prefix = parsePrefix(git(port, ['rev-parse', '--show-prefix']));
   const shas =
     plan.kind === 'range'
       ? parseRevList(git(port, ['rev-list', `${plan.base}..${plan.head}`, '--']))
@@ -588,7 +625,10 @@ export function readCommits(plan: Plan, port: GitPort): readonly CommitRecord[] 
   return shas.map((sha) => {
     const header = git(port, ['show', '--no-patch', `--format=${HEADER_FORMAT}`, sha, '--']);
     const names = git(port, ['show', ...NAMES_FLAGS, sha, '--']);
-    return { ...parseCommitHeader(sha, header), paths: parseNulPaths(names) };
+    return {
+      ...parseCommitHeader(sha, header),
+      paths: programRelativePaths(parseNulPaths(names), prefix),
+    };
   });
 }
 
@@ -702,5 +742,8 @@ function isEntryPoint(): boolean {
 }
 
 if (isEntryPoint()) {
-  process.exitCode = main(process.argv.slice(2), process.env, process.cwd());
+  // The package root, not the caller's folder: the prefix above is read from here, and a run
+  // from `src/` must not look for the program in `src/.program/`.
+  const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  process.exitCode = main(process.argv.slice(2), process.env, packageRoot);
 }

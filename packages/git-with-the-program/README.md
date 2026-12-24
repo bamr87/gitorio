@@ -2,7 +2,7 @@
 
 > Agentic governance framework that distills git history into a core memory and scores every change for drift.
 
-[![CI](https://github.com/bamr87/git-with-the-program/actions/workflows/ci.yml/badge.svg)](https://github.com/bamr87/git-with-the-program/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/bamr87/git-with-the-program)](LICENSE)
+[![CI](https://github.com/bamr87/gitorio/actions/workflows/gwtp.yml/badge.svg)](https://github.com/bamr87/gitorio/actions/workflows/gwtp.yml) [![License](https://img.shields.io/github/license/bamr87/git-with-the-program)](LICENSE)
 
 ## Overview
 
