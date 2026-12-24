@@ -226,7 +226,7 @@
         "y": 1000
       },
       "config": {
-        "method": "squash",
+        "method": "merge",
         "when": "auto"
       }
     }
