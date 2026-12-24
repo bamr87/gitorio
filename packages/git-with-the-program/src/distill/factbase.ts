@@ -227,7 +227,7 @@ export function assertNotProgramPath(outDir: string): Parsed<string> {
     return fail(
       'invalid-path',
       `fact-base outDir ${JSON.stringify(outDir)} resolves under ${PROGRAM_STORE_DIR}/ ` +
-        `(${resolved}); distillation may never write the program store (INV-001, spec 04 §1/§4)`,
+        `(${resolved}); distillation may never write the program store (INV-001, spec 04 §1/§4)`
     );
   }
   return ok(resolved);
@@ -618,15 +618,13 @@ function manifestEventToCanonical(m: ManifestEvent): CanonicalObject {
     manifest: m.manifest,
     ecosystem: m.ecosystem,
     churn: m.churn,
-    deltas: m.deltas.map(
-      (d): CanonicalObject => ({
-        name: d.name,
-        change: d.change,
-        from: d.from,
-        to: d.to,
-        kind: d.kind,
-      }),
-    ),
+    deltas: m.deltas.map((d): CanonicalObject => ({
+      name: d.name,
+      change: d.change,
+      from: d.from,
+      to: d.to,
+      kind: d.kind,
+    })),
   };
 }
 
@@ -661,65 +659,55 @@ export function factBaseToCanonical(fb: FactBase): CanonicalObject {
         edges: s.coChange.edges.map(coEdgeToCanonical),
         commitsConsidered: s.coChange.commitsConsidered,
       },
-      importGraphs: s.importGraphs.map(
-        (g): CanonicalObject => ({
-          epoch: g.epoch,
-          at: g.at,
-          modulesScanned: g.modulesScanned,
-          unresolvedSpecifiers: g.unresolvedSpecifiers,
-          edges: g.edges.map(importEdgeToCanonical),
-        }),
-      ),
+      importGraphs: s.importGraphs.map((g): CanonicalObject => ({
+        epoch: g.epoch,
+        at: g.at,
+        modulesScanned: g.modulesScanned,
+        unresolvedSpecifiers: g.unresolvedSpecifiers,
+        edges: g.edges.map(importEdgeToCanonical),
+      })),
       negativeSpace: s.negativeSpace.map(negativeSpaceToCanonical),
       manifests: {
         manifests: [...s.manifests.manifests],
         events: s.manifests.events.map(manifestEventToCanonical),
       },
       litigation: {
-        reverts: s.litigation.reverts.map(
-          (r): CanonicalObject => ({
-            revert: r.revert,
-            reverted: r.reverted,
-            revertedResolved: r.revertedResolved,
-            committerTime: r.committerTime,
-            subject: r.subject,
-            regularity: r.regularity,
-          }),
-        ),
-        issueLinks: s.litigation.issueLinks.map(
-          (l): CanonicalObject => ({
-            at: l.at,
-            committerTime: l.committerTime,
-            issue: l.issue,
-            relation: l.relation,
-            subject: l.subject,
-          }),
-        ),
+        reverts: s.litigation.reverts.map((r): CanonicalObject => ({
+          revert: r.revert,
+          reverted: r.reverted,
+          revertedResolved: r.revertedResolved,
+          committerTime: r.committerTime,
+          subject: r.subject,
+          regularity: r.regularity,
+        })),
+        issueLinks: s.litigation.issueLinks.map((l): CanonicalObject => ({
+          at: l.at,
+          committerTime: l.committerTime,
+          issue: l.issue,
+          relation: l.relation,
+          subject: l.subject,
+        })),
       },
       directories: {
-        lifecycles: s.directories.lifecycles.map(
-          (d): CanonicalObject => ({
-            dir: d.dir,
-            createdAt: d.createdAt,
-            deletedAt: d.deletedAt,
-            alive: d.alive,
-            renames: d.renames.map(directoryEventToCanonical),
-          }),
-        ),
+        lifecycles: s.directories.lifecycles.map((d): CanonicalObject => ({
+          dir: d.dir,
+          createdAt: d.createdAt,
+          deletedAt: d.deletedAt,
+          alive: d.alive,
+          renames: d.renames.map(directoryEventToCanonical),
+        })),
         events: s.directories.events.map(directoryEventToCanonical),
       },
       docs: {
-        snapshots: s.docs.snapshots.map(
-          (d): CanonicalObject => ({
-            epoch: d.epoch,
-            at: d.at,
-            path: d.path,
-            kind: d.kind,
-            present: d.present,
-            contentHash: d.contentHash,
-            text: d.text,
-          }),
-        ),
+        snapshots: s.docs.snapshots.map((d): CanonicalObject => ({
+          epoch: d.epoch,
+          at: d.at,
+          path: d.path,
+          kind: d.kind,
+          present: d.present,
+          contentHash: d.contentHash,
+          text: d.text,
+        })),
       },
     },
     dispersion: {
@@ -727,15 +715,13 @@ export function factBaseToCanonical(fb: FactBase): CanonicalObject {
       authorFileMatrix: {
         authors: fb.dispersion.authorFileMatrix.authors,
         paths: fb.dispersion.authorFileMatrix.paths,
-        cells: fb.dispersion.authorFileMatrix.cells.map(
-          (c): CanonicalObject => ({
-            author: c.author,
-            path: c.path,
-            touches: c.touches,
-            firstTouch: c.firstTouch,
-            lastTouch: c.lastTouch,
-          }),
-        ),
+        cells: fb.dispersion.authorFileMatrix.cells.map((c): CanonicalObject => ({
+          author: c.author,
+          path: c.path,
+          touches: c.touches,
+          firstTouch: c.firstTouch,
+          lastTouch: c.lastTouch,
+        })),
       },
     },
   };
@@ -760,7 +746,7 @@ export function configDigest(config: FactBaseConfig): Sha256Ref {
         maxBlobBytes: config.budget.maxBlobBytes,
         maxTreeEntries: config.budget.maxTreeEntries,
       },
-    }),
+    })
   );
 }
 
@@ -803,7 +789,10 @@ export function parseFactBase(text: string): Parsed<FactBase> {
   try {
     factBaseToCanonical(re);
   } catch (e) {
-    errors.push({ code: 'wrong-type', message: `fact base is structurally unreadable: ${(e as Error).message}` });
+    errors.push({
+      code: 'wrong-type',
+      message: `fact base is structurally unreadable: ${(e as Error).message}`,
+    });
   }
   if (errors.length > 0) return { ok: false, error: errors[0] as ContractError };
   return ok(re);

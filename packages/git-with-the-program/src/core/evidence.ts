@@ -7,12 +7,7 @@ import { copyCheck, type RuleCheck } from './check.js';
 import type { Assertion, AssertionClass } from './assertion.js';
 import { deepFreeze, type NonEmptyReadonlyArray } from './brand.js';
 import { type Blind, type IsBlind, type Proof, assertBlind } from './blindness.js';
-import {
-  type ChangeRef,
-  type ContextRing,
-  type Hunk,
-  hunkHash,
-} from './change.js';
+import { type ChangeRef, type ContextRing, type Hunk, hunkHash } from './change.js';
 import type { AssertionId, HunkHash } from './ids.js';
 import type { PathGlob } from './paths.js';
 import type { PrecedentView } from './precedent.js';
@@ -74,13 +69,7 @@ export interface SealedEvidence {
   readonly hunkHash: HunkHash;
 }
 
-const KNOWN_BUNDLE_KEYS = [
-  'assertion',
-  'charterExcerpt',
-  'hunks',
-  'ring',
-  'precedent',
-] as const;
+const KNOWN_BUNDLE_KEYS = ['assertion', 'charterExcerpt', 'hunks', 'ring', 'precedent'] as const;
 
 /**
  * THE CHOKEPOINT. Three enforcements, because no single one suffices:
@@ -105,7 +94,7 @@ const KNOWN_BUNDLE_KEYS = [
  * The result is deep-frozen. Throws `BlindnessBreach` on a runtime leak.
  */
 export function sealEvidence<B extends EvidenceBundleInput>(
-  input: B & Blind<B>,
+  input: B & Blind<B>
 ): Parsed<SealedEvidence> {
   const source = input as EvidenceBundleInput;
 
@@ -149,7 +138,7 @@ export function sealEvidence<B extends EvidenceBundleInput>(
       [EVIDENCE_SEAL]: 'sealed',
       bundle,
       hunkHash: h.value,
-    } as SealedEvidence),
+    } as SealedEvidence)
   );
 }
 
@@ -163,15 +152,15 @@ export const SEALED_BUNDLE_KEYS: readonly string[] = KNOWN_BUNDLE_KEYS;
  */
 export function citationsWithinBundle(
   sealed: SealedEvidence,
-  citations: readonly Citation[],
+  citations: readonly Citation[]
 ): boolean {
   return citations.every((c) =>
     sealed.bundle.hunks.some(
       (h) =>
         h.path === c.path &&
         c.startLine >= h.newStart &&
-        c.endLine <= h.newStart + Math.max(h.newLines, 1) - 1,
-    ),
+        c.endLine <= h.newStart + Math.max(h.newLines, 1) - 1
+    )
   );
 }
 
@@ -191,7 +180,7 @@ export interface ChangeSource {
   hunksIntersecting(
     scope: NonEmptyReadonlyArray<PathGlob>,
     ref: ChangeRef,
-    ring: ContextRing,
+    ring: ContextRing
   ): Promise<readonly Hunk[]>;
 }
 

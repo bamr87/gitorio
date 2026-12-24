@@ -58,17 +58,26 @@ function globs(rec: Record<string, unknown>, at: string): Parsed<NonEmptyReadonl
     if (!p.ok) return p;
     out.push(p.value);
   }
-  return isNonEmpty(out) ? ok(out) : fail('missing-field', 'paths requires minItems 1', `${at}/paths`, SCHEMA);
+  return isNonEmpty(out)
+    ? ok(out)
+    : fail('missing-field', 'paths requires minItems 1', `${at}/paths`, SCHEMA);
 }
 
 function forbiddenImports(rec: Record<string, unknown>, at: string): Parsed<ForbiddenImportsCheck> {
-  const out: { -readonly [K in keyof ForbiddenImportsCheck]: ForbiddenImportsCheck[K] } = { kind: 'forbidden-imports' };
+  const out: { -readonly [K in keyof ForbiddenImportsCheck]: ForbiddenImportsCheck[K] } = {
+    kind: 'forbidden-imports',
+  };
   if (rec['sets'] !== undefined) {
     const raw = requireStringArray(rec, 'sets', at, 1);
     if (!raw.ok) return raw;
     const bad = raw.value.find((s) => !(IMPORT_SETS as readonly string[]).includes(s));
     if (bad !== undefined) {
-      return fail('invalid-enum', `sets takes ${IMPORT_SETS.join(' | ')}, not ${JSON.stringify(bad)}`, `${at}/sets`, SCHEMA);
+      return fail(
+        'invalid-enum',
+        `sets takes ${IMPORT_SETS.join(' | ')}, not ${JSON.stringify(bad)}`,
+        `${at}/sets`,
+        SCHEMA
+      );
     }
     if (isNonEmpty(raw.value)) out.sets = raw.value as unknown as NonEmptyReadonlyArray<ImportSet>;
   }
@@ -82,7 +91,7 @@ function forbiddenImports(rec: Record<string, unknown>, at: string): Parsed<Forb
         'strictness',
         `modules takes package names such as \`vscode\` or \`@scope/name\`, not ${JSON.stringify(bad)}; a file of this repository goes in \`paths\``,
         `${at}/modules`,
-        SCHEMA,
+        SCHEMA
       );
     }
     if (isNonEmpty(raw.value)) out.modules = raw.value;
@@ -93,7 +102,12 @@ function forbiddenImports(rec: Record<string, unknown>, at: string): Parsed<Forb
     out.paths = p.value;
   }
   if (out.sets === undefined && out.modules === undefined && out.paths === undefined) {
-    return fail('missing-field', 'forbidden-imports needs at least one of sets, modules, paths', at, SCHEMA);
+    return fail(
+      'missing-field',
+      'forbidden-imports needs at least one of sets, modules, paths',
+      at,
+      SCHEMA
+    );
   }
   return ok(out);
 }
@@ -111,7 +125,13 @@ export function decodeCheck(raw: unknown, at: string): Parsed<RuleCheck | undefi
   const kind = requireEnum(rec.value, 'kind', CHECK_KINDS, at, SCHEMA);
   if (!kind.ok) return kind;
   const extra = Object.keys(rec.value).find((k) => !FIELDS[kind.value].includes(k));
-  if (extra !== undefined) return fail('strictness', `unknown field \`${extra}\` for \`${kind.value}\``, `${at}/${extra}`, SCHEMA);
+  if (extra !== undefined)
+    return fail(
+      'strictness',
+      `unknown field \`${extra}\` for \`${kind.value}\``,
+      `${at}/${extra}`,
+      SCHEMA
+    );
   switch (kind.value) {
     case 'forbidden-imports':
       return forbiddenImports(rec.value, at);

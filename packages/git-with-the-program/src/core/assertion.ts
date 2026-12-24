@@ -29,17 +29,20 @@ import {
   parseAssertionId,
 } from './ids.js';
 import { type PathGlob, parsePathGlob } from './paths.js';
-import { type ContractError, collectResults, err, fail, ok, type Decoded, type Parsed } from './result.js';
+import {
+  type ContractError,
+  collectResults,
+  err,
+  fail,
+  ok,
+  type Decoded,
+  type Parsed,
+} from './result.js';
 import { type HalfLife, parseDuration } from './time.js';
 
 const SCHEMA = 'gwtp/assertion.schema.json';
 
-export type AssertionClass =
-  | 'boundary'
-  | 'dependency'
-  | 'interface'
-  | 'behavior'
-  | 'convention';
+export type AssertionClass = 'boundary' | 'dependency' | 'interface' | 'behavior' | 'convention';
 
 export const ASSERTION_CLASSES = [
   'boundary',
@@ -88,7 +91,7 @@ export function parsePrecision(raw: unknown, at?: string): Parsed<Precision> {
       'invalid-precision',
       `precision must be in (0, 1], got ${raw}`,
       at,
-      `${SCHEMA}#/properties/precision`,
+      `${SCHEMA}#/properties/precision`
     );
   }
   return ok(raw as Precision);
@@ -103,7 +106,7 @@ export function parseBudget(raw: unknown, at?: string): Parsed<Budget> {
       'invalid-budget',
       `budget must be > 0, got ${raw}`,
       at,
-      `${SCHEMA}#/properties/budget`,
+      `${SCHEMA}#/properties/budget`
     );
   }
   return ok(raw as Budget);
@@ -235,15 +238,15 @@ export function decodeAssertion(raw: unknown, at = ''): Decoded<Assertion> {
   const statement = take(requireString(r, 'statement', at, 8), errors);
   const klass = take(
     requireEnum(r, 'class', ASSERTION_CLASSES, at, `${SCHEMA}#/properties/class`),
-    errors,
+    errors
   );
   const enforcement = take(
     requireEnum(r, 'enforcement', ENFORCEMENTS, at, `${SCHEMA}#/properties/enforcement`),
-    errors,
+    errors
   );
   const status = take(
     requireEnum(r, 'status', ASSERTION_STATUSES, at, `${SCHEMA}#/properties/status`),
-    errors,
+    errors
   );
   const precision = take(parsePrecision(r['precision'], `${at}/precision`), errors);
   const budget = take(parseBudget(r['budget'], `${at}/budget`), errors);
@@ -280,7 +283,9 @@ export function decodeAssertion(raw: unknown, at = ''): Decoded<Assertion> {
     halfLife === undefined ||
     provenance === undefined
   ) {
-    return err(errors.length > 0 ? errors : [{ code: 'missing-field', message: 'incomplete assertion', at }]);
+    return err(
+      errors.length > 0 ? errors : [{ code: 'missing-field', message: 'incomplete assertion', at }]
+    );
   }
 
   if (!isNonEmpty(scope)) {

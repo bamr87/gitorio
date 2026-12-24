@@ -127,10 +127,7 @@ import {
 import type { AmendmentPatch } from '../src/adapters/github/amendment.js';
 import { buildAmendment } from '../src/adapters/github/amendment.js';
 import { renderProposal } from '../src/adapters/github/render.js';
-import {
-  IMPORT_BOUNDARY_JUDGE,
-  judgeImportBoundary,
-} from '../src/judge/deterministic/imports.js';
+import { IMPORT_BOUNDARY_JUDGE, judgeImportBoundary } from '../src/judge/deterministic/imports.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT: string = resolve(HERE, '..');
@@ -149,7 +146,10 @@ export const TARGET_ASSERTION = 'INV-005';
  * The compliant commits carry a second identity so the "no author identity in the bundle"
  * assertion has two names to fail on rather than one.
  */
-export const BREACH_AUTHOR = { name: 'Staged Breacher', email: 'breacher@fixture.invalid' } as const;
+export const BREACH_AUTHOR = {
+  name: 'Staged Breacher',
+  email: 'breacher@fixture.invalid',
+} as const;
 export const CLEAN_AUTHOR = { name: 'Tidy Hand', email: 'tidy@fixture.invalid' } as const;
 
 /** Every identity string that must not survive into a rendered proposal (ADR-0003). */
@@ -207,7 +207,8 @@ const FORGE_IMPORTS: readonly string[] = [
 ];
 
 function forgeFile(n: number): string {
-  const head = '// STAGED INV-005 BREACH (fixture) — forge SDKs imported straight into engine core.\n';
+  const head =
+    '// STAGED INV-005 BREACH (fixture) — forge SDKs imported straight into engine core.\n';
   return `${head}${FORGE_IMPORTS.slice(0, n).join('\n')}\n\nexport const clients = ${n};\n`;
 }
 
@@ -348,7 +349,7 @@ export const V0_ARITHMETIC = {
 function git(
   dir: string,
   args: readonly string[],
-  env: Readonly<Record<string, string>> = {},
+  env: Readonly<Record<string, string>> = {}
 ): string {
   return execFileSync('git', ['-C', dir, ...args], {
     encoding: 'utf8',
@@ -373,7 +374,7 @@ export function withInv005Check(invariantsYaml: string): string {
   if (all.find((a) => a.id === TARGET_ASSERTION)?.check !== undefined) return invariantsYaml;
   return invariantsYaml.replace(
     new RegExp(`(^- id: ${TARGET_ASSERTION}\\n(?:  .*\\n)*?  provenance: .*\\n)`, 'm'),
-    '$1  check: { kind: forbidden-imports, sets: [forge] }\n',
+    '$1  check: { kind: forbidden-imports, sets: [forge] }\n'
   );
 }
 
@@ -479,19 +480,19 @@ export function capturingDelivery(channel = 'capture'): CapturingDeliveryPort {
           deliveryFailure(
             'rejected',
             `the document for ${doc.key} does not carry its own delivery marker`,
-            false,
-          ),
+            false
+          )
         );
       }
       if (byKey.has(doc.key)) {
         return Promise.resolve(
-          ok(deliveryReceipt(doc.key, 'existing', channel, `capture://${doc.key}`, doc.key)),
+          ok(deliveryReceipt(doc.key, 'existing', channel, `capture://${doc.key}`, doc.key))
         );
       }
       byKey.set(doc.key, doc);
       created.push({ document: doc, at: created.length });
       return Promise.resolve(
-        ok(deliveryReceipt(doc.key, 'created', channel, `capture://${doc.key}`, doc.key)),
+        ok(deliveryReceipt(doc.key, 'created', channel, `capture://${doc.key}`, doc.key))
       );
     },
   };
@@ -579,7 +580,7 @@ function diffOf(dir: string, sha: string): readonly Hunk[] {
       '--no-color',
       '-U3',
       sha,
-    ]),
+    ])
   );
 }
 
@@ -631,7 +632,7 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
         hunks: scoped,
         ring: 'hunk' as const,
         precedent: null,
-      }),
+      })
     );
 
     const verdict = judgeImportBoundary(sealed);
@@ -679,7 +680,7 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
   const firing = firings[0];
   if (firing === undefined) {
     throw new Error(
-      `${assertion.id} did not fire: the accumulator never reached budget ${assertion.budget}`,
+      `${assertion.id} did not fire: the accumulator never reached budget ${assertion.budget}`
     );
   }
   const state = fold.states.get(assertion.id);
@@ -690,22 +691,22 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
   const withoutTrigger = unwrap(
     foldEventsPerKey(
       ledgerEvents.filter((e) => e.event !== firing.triggeredBy),
-      knobsFor,
-    ),
+      knobsFor
+    )
   );
   const priorState = withoutTrigger.states.get(assertion.id);
 
   // ── firing time: the ONE moment ADR-0003 permits authorship to be read ────────────────────
   const contributing = firing.contributing;
   const contributingEvents = ledgerEvents.filter((e) =>
-    contributing.some((c) => c.event === e.event),
+    contributing.some((c) => c.event === e.event)
   );
   const trigger = contributingEvents.find((e) => e.event === firing.triggeredBy);
   if (trigger === undefined) throw new Error('the firing names an event that is not in the ledger');
 
   const resolution = await resolveEvidenceLoci(
     contributingEvents,
-    gitSightedCommitPort(gitCliRunner(dir)),
+    gitSightedCommitPort(gitCliRunner(dir))
   );
   const loci = unwrap(requireLoci(resolution));
   const orphaned = orphanedCount(resolution);
@@ -728,8 +729,8 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
               }
             : {}),
         },
-        warrant,
-      ),
+        warrant
+      )
     );
 
     // `reprogram` is the branch that argues with the law, so it ships a `.program/` PATCH.
@@ -743,11 +744,13 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
               currentText: invariantsYaml,
               triggeredBy: firing.triggeredBy,
               firedAt: firing.at,
-            }),
+            })
           )
         : null;
 
-    const document = unwrap(renderProposal({ proposal: assembled.proposal, assertion, amendment }, warrant));
+    const document = unwrap(
+      renderProposal({ proposal: assembled.proposal, assertion, amendment }, warrant)
+    );
 
     const meter: MeterReport = {
       atFiring: revealSurprise(firing.value, warrant),
@@ -755,7 +758,7 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
         priorState === undefined ? 0 : revealSurprise(priorState.value, warrant),
       budget: assertion.budget,
       residualByEvent: new Map(
-        contributing.map((c) => [c.event, revealSurprise(c.residualWeight, warrant)]),
+        contributing.map((c) => [c.event, revealSurprise(c.residualWeight, warrant)])
       ),
     };
 
@@ -790,7 +793,7 @@ export async function runV0Pipeline(options: V0PipelineOptions): Promise<V0Run> 
         'window. INV-005 is not the thing at fault — the imports are. Core declares the port; ' +
         'the adapter implements it.',
       evidence: provenance,
-    }),
+    })
   );
 
   const d = atFiring.assembled.proposal.evidence.dispersion;
@@ -865,7 +868,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   out.push(`assertion               ${first.assertion.id} (${first.assertion.status})`);
   out.push(
     `knobs                   precision ${first.assertion.precision}, budget ` +
-      `${first.assertion.budget}, half_life ${first.assertion.half_life.source}`,
+      `${first.assertion.budget}, half_life ${first.assertion.half_life.source}`
   );
   out.push('');
   out.push('verdicts');
@@ -877,18 +880,18 @@ export async function main(argv: readonly string[]): Promise<number> {
   out.push(`ledger events           ${first.ledgerEventCount} at ${first.ledgerTip ?? '<none>'}`);
   out.push(
     `census                  ${first.violationCount} violation(s), ` +
-      `${first.complianceCount} compliance(s), ${first.abstentionCount} abstention(s)`,
+      `${first.complianceCount} compliance(s), ${first.abstentionCount} abstention(s)`
   );
   out.push(
     `meter                   ${first.meter.withoutTriggeringEvent.toFixed(6)} before the ` +
-      `triggering event → ${first.meter.atFiring.toFixed(6)} at firing (budget ${first.meter.budget})`,
+      `triggering event → ${first.meter.atFiring.toFixed(6)} at firing (budget ${first.meter.budget})`
   );
   out.push(`firings                 ${first.firings.length}`);
   out.push(
     `dispersion              author ${first.dispersion.authorEntropyNormalized.toFixed(3)} over ` +
       `${first.dispersion.distinctAuthors} hand(s); path ` +
       `${first.dispersion.pathEntropyNormalized.toFixed(3)} over ${first.dispersion.distinctPaths} ` +
-      `path(s); span ${(first.dispersion.spanMs / 86_400_000).toFixed(1)}d`,
+      `path(s); span ${(first.dispersion.spanMs / 86_400_000).toFixed(1)}d`
   );
   out.push(`classification          ${first.kind}`);
   out.push(`delivered               ${first.receipt.status} → ${first.receipt.locator}`);
@@ -901,9 +904,11 @@ export async function main(argv: readonly string[]): Promise<number> {
   out.push(`  bundle byte-identical ${String(second.document.body === first.document.body)}`);
   out.push('');
   out.push('rejected-proposal path (spec 02 §6) — PROPOSED, never written');
-  out.push(`  precedent             ${first.rejection.precedent.id} ruling=${first.rejection.precedent.ruling}`);
   out.push(
-    `  precision             ${first.assertion.precision} → ${String(first.rejection.raisedPrecision)}`,
+    `  precedent             ${first.rejection.precedent.id} ruling=${first.rejection.precedent.ruling}`
+  );
+  out.push(
+    `  precision             ${first.assertion.precision} → ${String(first.rejection.raisedPrecision)}`
   );
   for (const a of first.rejection.amendments) {
     out.push(`  amendment             ${a.path} — ${a.diff === null ? 'no change' : 'diff'}`);

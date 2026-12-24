@@ -21,7 +21,15 @@ import { decodeInvariantsFile, type Assertion } from '../../core/index.js';
 import { assertNotProgramPath } from '../../distill/index.js';
 import { unifiedDiff } from '../../ledger/firing.js';
 import { parseConstitution, type Constitution } from '../../program/constitution.js';
-import { applySync, charterSpan, derivedMark, planSync, syncCharter, type SyncEntry, type SyncPlan } from '../../program/sync.js';
+import {
+  applySync,
+  charterSpan,
+  derivedMark,
+  planSync,
+  syncCharter,
+  type SyncEntry,
+  type SyncPlan,
+} from '../../program/sync.js';
 
 const STORE = '.program';
 const DEFAULT_CONSTITUTION = 'docs/constitution.md';
@@ -67,7 +75,9 @@ function loadAssertions(yaml: string, name: string): readonly Assertion[] {
   }
   const decoded = decodeInvariantsFile(raw);
   if (!decoded.ok) {
-    throw new Stop(`${name} is not valid:\n${decoded.error.map((x) => `  ${x.at ?? ''} ${x.message}`).join('\n')}`);
+    throw new Stop(
+      `${name} is not valid:\n${decoded.error.map((x) => `  ${x.at ?? ''} ${x.message}`).join('\n')}`
+    );
   }
   return decoded.value;
 }
@@ -97,14 +107,20 @@ function patch(name: string, before: string | null, after: string): string {
 }
 
 function firstFiles(c: Constitution, tree: readonly string[]): Record<string, string> {
-  const folders = [...new Set(tree.filter((p) => p.includes('/')).map((p) => p.slice(0, p.indexOf('/'))))]
+  const folders = [
+    ...new Set(tree.filter((p) => p.includes('/')).map((p) => p.slice(0, p.indexOf('/')))),
+  ]
     .filter((d) => d !== STORE)
     .sort();
   return {
     'charter.md': `# Charter\n\n${charterSpan(c)}\n`,
-    'manifest.yaml': 'schema_version: 0.1.0\nwatermark:\n  last_walked: null        # derived from the constitution, not distilled from history\n  last_epoch: e0\njudges: []\n',
+    'manifest.yaml':
+      'schema_version: 0.1.0\nwatermark:\n  last_walked: null        # derived from the constitution, not distilled from history\n  last_epoch: e0\njudges: []\n',
     'precedents.yaml': '[]\n',
-    'scope.yaml': folders.length === 0 ? 'claims: []\n' : `claims:\n${folders.map((d) => `  - path: ${JSON.stringify(`${d}/**`)}\n    since: e0\n`).join('')}`,
+    'scope.yaml':
+      folders.length === 0
+        ? 'claims: []\n'
+        : `claims:\n${folders.map((d) => `  - path: ${JSON.stringify(`${d}/**`)}\n    since: e0\n`).join('')}`,
     'trajectory.yaml': '[]\n',
   };
 }
@@ -116,7 +132,9 @@ function describe(e: SyncEntry): string | null {
     case 'reworded':
       return (
         `~ ${e.assertion.id}  reworded: ${e.rule.statement}` +
-        (e.assertion.check === undefined ? '' : `\n      Its \`${e.assertion.check.kind}\` check was written for the old words. Read it again`)
+        (e.assertion.check === undefined
+          ? ''
+          : `\n      Its \`${e.assertion.check.kind}\` check was written for the old words. Read it again`)
       );
     case 'removed':
       return `- ${e.assertion.id}  no longer in the constitution: ${e.assertion.statement}`;
@@ -157,7 +175,10 @@ const TAKES: Readonly<Record<'show' | 'init' | 'sync', readonly string[]>> = {
 
 function show(root: string, json: boolean): number {
   const yaml = readText(join(root, STORE, 'invariants.yaml'));
-  if (yaml === null) throw new Stop(`no ${STORE}/invariants.yaml under ${root}. Draft one with \`gwtp program init\``);
+  if (yaml === null)
+    throw new Stop(
+      `no ${STORE}/invariants.yaml under ${root}. Draft one with \`gwtp program init\``
+    );
   const rows = loadAssertions(yaml, `${STORE}/invariants.yaml`).map((a) => ({
     id: a.id,
     status: a.status,
@@ -173,8 +194,13 @@ function show(root: string, json: boolean): number {
   }
   const enforced = rows.filter((r) => r.status === 'ratified').length;
   const derived = rows.filter((r) => r.source === 'constitution').length;
-  out(`${rows.length} assertion(s): ${derived} from the constitution, ${rows.length - derived} written by hand; ${enforced} enforced, ${rows.filter((r) => r.check !== null).length} with a check`);
-  for (const r of rows) out(`  ${r.id}  ${r.status}  ${r.source}  ${r.check ?? 'no check'}  ${r.scope.join(', ')}\n      ${r.statement}`);
+  out(
+    `${rows.length} assertion(s): ${derived} from the constitution, ${rows.length - derived} written by hand; ${enforced} enforced, ${rows.filter((r) => r.check !== null).length} with a check`
+  );
+  for (const r of rows)
+    out(
+      `  ${r.id}  ${r.status}  ${r.source}  ${r.check ?? 'no check'}  ${r.scope.join(', ')}\n      ${r.statement}`
+    );
   return 0;
 }
 
@@ -188,18 +214,30 @@ function sync(mode: 'init' | 'sync', root: string, flags: Flags): number {
 
   const read = (name: string): string | null => readText(join(root, STORE, name));
   const before = read('invariants.yaml');
-  if (mode === 'init' && existsSync(join(root, STORE))) throw new Stop(`${STORE}/ already exists. Use \`gwtp program sync\``);
-  if (mode === 'sync' && before === null) throw new Stop(`no ${STORE}/invariants.yaml under ${root}. Start with \`gwtp program init\``);
+  if (mode === 'init' && existsSync(join(root, STORE)))
+    throw new Stop(`${STORE}/ already exists. Use \`gwtp program sync\``);
+  if (mode === 'sync' && before === null)
+    throw new Stop(`no ${STORE}/invariants.yaml under ${root}. Start with \`gwtp program init\``);
 
   const tree = trackedFiles(root);
-  const plan = planSync(constitution, before === null ? [] : loadAssertions(before, `${STORE}/invariants.yaml`), tree);
+  const plan = planSync(
+    constitution,
+    before === null ? [] : loadAssertions(before, `${STORE}/invariants.yaml`),
+    tree
+  );
   const next = applySync(before ?? '', plan, path);
   if (!next.ok) throw new Stop(next.error.message);
 
   // Prove the edit before showing it: it has to decode, and a second run has to find nothing.
-  const again = planSync(constitution, loadAssertions(next.value, 'the edited invariants.yaml'), tree);
+  const again = planSync(
+    constitution,
+    loadAssertions(next.value, 'the edited invariants.yaml'),
+    tree
+  );
   if (again.entries.some((e) => e.kind !== 'unchanged' && e.kind !== 'conflict')) {
-    throw new Stop(`the edit would not settle (${summary(again)}). This is a bug in gwtp; nothing was written`);
+    throw new Stop(
+      `the edit would not settle (${summary(again)}). This is a bug in gwtp; nothing was written`
+    );
   }
 
   const files: Record<string, string> = { 'invariants.yaml': next.value };
@@ -214,19 +252,24 @@ function sync(mode: 'init' | 'sync', root: string, flags: Flags): number {
     const line = describe(e);
     if (line !== null) process.stderr.write(`  ${line}\n`);
   }
-  if (changed.some(([name]) => name === 'charter.md') && mode === 'sync') process.stderr.write('  ~ charter.md  the missions changed\n');
+  if (changed.some(([name]) => name === 'charter.md') && mode === 'sync')
+    process.stderr.write('  ~ charter.md  the missions changed\n');
   say(summary(plan));
 
   if (flags.check === true) {
     if (plan.inSync && changed.length === 0) return 0;
-    say(`${STORE}/ does not match ${path}. A person applies the fix: gwtp program sync | git apply`);
+    say(
+      `${STORE}/ does not match ${path}. A person applies the fix: gwtp program sync | git apply`
+    );
     return 1;
   }
   if (flags.out !== undefined) {
     const dir = assertNotProgramPath(flags.out);
-    if (!dir.ok) throw new Stop(`--out ${flags.out} is inside ${STORE}/, which only people write (INV-001)`);
+    if (!dir.ok)
+      throw new Stop(`--out ${flags.out} is inside ${STORE}/, which only people write (INV-001)`);
     mkdirSync(dir.value, { recursive: true });
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir.value, name), text, 'utf8');
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(join(dir.value, name), text, 'utf8');
     say(`wrote ${Object.keys(files).length} file(s) to ${dir.value}`);
     return 0;
   }
@@ -246,11 +289,17 @@ export async function run(argv: readonly string[]): Promise<number> {
   }
   let flags: Flags & { help?: boolean | undefined };
   try {
-    ({ values: flags } = parseArgs({ args: [...rest], options: OPTIONS, allowPositionals: false, strict: true }));
+    ({ values: flags } = parseArgs({
+      args: [...rest],
+      options: OPTIONS,
+      allowPositionals: false,
+      strict: true,
+    }));
     for (const name of Object.keys(flags)) {
       if (!TAKES[sub].includes(name)) throw new Error(`\`${sub}\` does not take --${name}`);
     }
-    if (flags.check === true && flags.out !== undefined) throw new Error('--check and --out exclude each other');
+    if (flags.check === true && flags.out !== undefined)
+      throw new Error('--check and --out exclude each other');
   } catch (e) {
     process.stderr.write(`gwtp program: ${(e as Error).message}\n\n${USAGE}`);
     return 2;

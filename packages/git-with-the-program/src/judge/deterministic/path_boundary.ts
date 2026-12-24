@@ -150,7 +150,7 @@ function isNewFileHunk(hunk: Hunk): boolean {
  */
 export function findProtectedWrites(
   hunks: readonly Hunk[],
-  protectedPaths: readonly PathGlob[],
+  protectedPaths: readonly PathGlob[]
 ): readonly WriteOffence[] {
   const offences: WriteOffence[] = [];
 
@@ -163,9 +163,7 @@ export function findProtectedWrites(
       .map((l) => l.n);
     const form: WriteForm = isNewFileHunk(hunk) ? 'new-file' : 'modify';
     const addedSpan =
-      added.length === 0
-        ? null
-        : { start: Math.min(...added), end: Math.max(...added) };
+      added.length === 0 ? null : { start: Math.min(...added), end: Math.max(...added) };
 
     offences.push({
       path: hunk.path,
@@ -180,7 +178,7 @@ export function findProtectedWrites(
   return offences.sort(
     (a, b) =>
       (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) ||
-      (a.addedSpan?.start ?? 0) - (b.addedSpan?.start ?? 0),
+      (a.addedSpan?.start ?? 0) - (b.addedSpan?.start ?? 0)
   );
 }
 
@@ -223,7 +221,7 @@ function alignment(assertion: AccumulatorKey): AlignedVerdict {
 export function renderPathBoundaryRationale(
   view: AssertionView,
   offences: NonEmptyReadonlyArray<WriteOffence>,
-  severity: SeverityOrdinal,
+  severity: SeverityOrdinal
 ): string {
   const lines: string[] = [
     `${view.id} — ${view.statement}`,
@@ -242,14 +240,14 @@ export function renderPathBoundaryRationale(
           : `${o.path}:${o.addedSpan.start}-${o.addedSpan.end}`;
     lines.push(
       `- ${span} — ${o.form} write into \`${o.subtree}\` ` +
-        `(${o.addedCount} line(s) added) → \`${o.severity}\``,
+        `(${o.addedCount} line(s) added) → \`${o.severity}\``
     );
   }
   lines.push(
     '',
     'This judge rules on conduct, not on authorisation: whether a person approved the write is ' +
       'decided at firing time (spec 02 §5), on the sentencing branch this judge is blind to ' +
-      '(spec 03 §2). If the write was ratified, that branch will not fire on it.',
+      '(spec 03 §2). If the write was ratified, that branch will not fire on it.'
   );
   return lines.join('\n');
 }
@@ -286,7 +284,7 @@ export function judgePathBoundary(sealed: SealedEvidence): Verdict {
       `no hunk in this change intersects ${view.id}'s scope (${view.scope.join(', ')}), so there ` +
         'is nothing to rule on. An `aligned` here would be a compliance the ledger counts and ' +
         'ships as evidence quality (spec 02 §4) on the strength of having looked at nothing ' +
-        '(docs/spec/OPEN-QUESTIONS.md Q-59).',
+        '(docs/spec/OPEN-QUESTIONS.md Q-59).'
     );
   }
 
@@ -319,7 +317,7 @@ export function judgePathBoundary(sealed: SealedEvidence): Verdict {
       `a change touches ${view.id}'s protected subtree, but on a hunk whose post-image carries ` +
         'no line the citation contract can express (a 1-based span) — a pure deletion, typically. ' +
         'A violation without a citable span is honest insufficiency, not a pass (INV-004, ' +
-        'spec 03 §4).',
+        'spec 03 §4).'
     );
   }
 

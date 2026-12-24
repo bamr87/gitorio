@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 
 import { decodeAssertion, encodeAssertion } from '../../src/core/index.js';
 
-const schema = JSON.parse(readFileSync(new URL('../../schemas/assertion.schema.json', import.meta.url), 'utf8')) as object;
+const schema = JSON.parse(
+  readFileSync(new URL('../../schemas/assertion.schema.json', import.meta.url), 'utf8')
+) as object;
 const valid = new Ajv({ allErrors: true, strict: false }).compile(schema);
 
 const rule = (check: unknown): Record<string, unknown> => ({
@@ -43,7 +45,10 @@ describe('an assertion carries its own check', () => {
     ['no kind', { modules: ['vscode'] }],
     ['nothing forbidden', { kind: 'forbidden-imports' }],
     ['an empty list', { kind: 'forbidden-imports', modules: [] }],
-    ['a relative path as a module, which no import would match', { kind: 'forbidden-imports', modules: ['../adapters'] }],
+    [
+      'a relative path as a module, which no import would match',
+      { kind: 'forbidden-imports', modules: ['../adapters'] },
+    ],
     ['a glob as a module', { kind: 'forbidden-imports', modules: ['@scope/*'] }],
     ['a trailing slash', { kind: 'forbidden-imports', modules: ['@scope/'] }],
     ['a set that does not exist', { kind: 'forbidden-imports', sets: ['everything'] }],

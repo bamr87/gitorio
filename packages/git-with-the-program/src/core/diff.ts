@@ -25,9 +25,13 @@ import { parseRepoPath } from './paths.js';
 export function parseUnifiedDiff(diff: string): readonly Hunk[] {
   const hunks: Hunk[] = [];
   let path: RepoPath | null = null;
-  let open:
-    | { oldStart: number; oldLines: number; newStart: number; newLines: number; body: string[] }
-    | null = null;
+  let open: {
+    oldStart: number;
+    oldLines: number;
+    newStart: number;
+    newLines: number;
+    body: string[];
+  } | null = null;
 
   const flush = (): void => {
     if (open === null) return;

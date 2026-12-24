@@ -38,12 +38,7 @@ import type {
   Result,
   Sha256Ref,
 } from '../core/index.js';
-import {
-  catFileBatch,
-  createGitExec,
-  parseTreeEntries,
-  revParse,
-} from '../ledger/git.js';
+import { catFileBatch, createGitExec, parseTreeEntries, revParse } from '../ledger/git.js';
 import type { GitEnvironment, GitExec, GitObjectId } from '../ledger/git.js';
 // Pure, forge-list reuse (spec 04 §2's `forge-import` probe): the SAME `FORGE_MODULE_PATTERNS`
 // the deterministic import judge uses, so "what counts as a forge" has ONE definition.
@@ -198,7 +193,7 @@ const LOG_FORMAT =
 export async function revListRange(
   git: GitExec,
   range: CommitRange,
-  order: CommitOrder,
+  order: CommitOrder
 ): Promise<readonly CommitSha[]> {
   const spec = range.from === null ? range.to : `${range.from}..${range.to}`;
   const args = ['rev-list', '--topo-order'];
@@ -227,7 +222,7 @@ function stripIdentityTrailers(body: string): string {
 /** One `git log` invocation per chunk, NOT one per commit. Returns a map keyed by sha. */
 export async function readCommitMetas(
   git: GitExec,
-  shas: readonly CommitSha[],
+  shas: readonly CommitSha[]
 ): Promise<ReadonlyMap<CommitSha, CommitMeta>> {
   const out = new Map<CommitSha, CommitMeta>();
   const CHUNK = 400;
@@ -273,7 +268,7 @@ export async function readCommitMetas(
 export async function diffAgainstFirstParent(
   git: GitExec,
   sha: CommitSha,
-  detectRenames: boolean,
+  detectRenames: boolean
 ): Promise<readonly FileChange[]> {
   const args = ['diff-tree', '-r', '--no-commit-id', '--name-status', '-z', '--root'];
   if (detectRenames) args.push('-M');
@@ -330,7 +325,7 @@ async function treeBlobIds(
   git: GitExec,
   rev: string,
   paths: readonly RepoPath[] | null,
-  guard: Guard,
+  guard: Guard
 ): Promise<ReadonlyMap<RepoPath, GitObjectId>> {
   const base = ['-c', 'core.quotePath=false', 'ls-tree'];
   const args =
@@ -357,7 +352,7 @@ async function treeBlobIds(
 async function readBlobContents(
   git: GitExec,
   idMap: ReadonlyMap<RepoPath, GitObjectId>,
-  guard: Guard,
+  guard: Guard
 ): Promise<ReadonlyMap<RepoPath, string>> {
   const ids = [...new Set(idMap.values())];
   const byId = await catFileBatch(git, ids);
@@ -376,7 +371,12 @@ async function readBlobContents(
 }
 
 /** One blob at a rev, or `''` when the path is absent there (a deleted or not-yet-added file). */
-async function readBlobAt(git: GitExec, rev: string, path: RepoPath, guard: Guard): Promise<string> {
+async function readBlobAt(
+  git: GitExec,
+  rev: string,
+  path: RepoPath,
+  guard: Guard
+): Promise<string> {
   const idMap = await treeBlobIds(git, rev, [path], guard);
   if (idMap.size === 0) return '';
   const contents = await readBlobContents(git, idMap, guard);
@@ -395,11 +395,20 @@ async function readBlobAt(git: GitExec, rev: string, path: RepoPath, guard: Guar
 export async function walkCommits(
   git: GitExec,
   range: CommitRange,
-  opts: { readonly order: CommitOrder; readonly detectRenames: boolean; readonly maxCommits: number },
+  opts: {
+    readonly order: CommitOrder;
+    readonly detectRenames: boolean;
+    readonly maxCommits: number;
+  }
 ): Promise<Result<readonly WalkedCommit[], BudgetExceeded>> {
   const shas = await revListRange(git, range, opts.order);
   if (shas.length > opts.maxCommits) {
-    return err({ reason: 'budget-exceeded', limit: 'maxCommits', seen: shas.length, cap: opts.maxCommits });
+    return err({
+      reason: 'budget-exceeded',
+      limit: 'maxCommits',
+      seen: shas.length,
+      cap: opts.maxCommits,
+    });
   }
   const metas = await readCommitMetas(git, shas);
   const out: WalkedCommit[] = [];
@@ -488,7 +497,10 @@ function resolveShaPrefix(prefix: string, all: readonly CommitSha[]): CommitSha 
   return null;
 }
 
-function buildLitigation(commits: readonly WalkedCommit[], allShas: readonly CommitSha[]): LitigationFacts {
+function buildLitigation(
+  commits: readonly WalkedCommit[],
+  allShas: readonly CommitSha[]
+): LitigationFacts {
   const reverts: RevertFact[] = [];
   const issueLinks: IssueLink[] = [];
 
@@ -533,9 +545,12 @@ function buildLitigation(commits: readonly WalkedCommit[], allShas: readonly Com
     }
   }
 
-  reverts.sort((a, b) => compareCommitterTime(a.committerTime, b.committerTime) || cmp(a.revert, b.revert));
+  reverts.sort(
+    (a, b) => compareCommitterTime(a.committerTime, b.committerTime) || cmp(a.revert, b.revert)
+  );
   issueLinks.sort(
-    (a, b) => compareCommitterTime(a.committerTime, b.committerTime) || a.issue - b.issue || cmp(a.at, b.at),
+    (a, b) =>
+      compareCommitterTime(a.committerTime, b.committerTime) || a.issue - b.issue || cmp(a.at, b.at)
   );
   return { reverts, issueLinks };
 }
@@ -647,7 +662,7 @@ function buildDirectories(commits: readonly WalkedCommit[]): DirectoryFacts {
       compareCommitterTime(a.committerTime, b.committerTime) ||
       cmp(a.dir, b.dir) ||
       cmp(a.kind, b.kind) ||
-      cmp(a.fromDir ?? '', b.fromDir ?? ''),
+      cmp(a.fromDir ?? '', b.fromDir ?? '')
   );
   return { lifecycles, events };
 }
@@ -657,7 +672,16 @@ function buildDirectories(commits: readonly WalkedCommit[]): DirectoryFacts {
  * partition and never crosses into a synthesizable fact or a model prompt (INV-003).
  */
 function buildAuthorMatrix(commits: readonly WalkedCommit[]): AuthorFileMatrix {
-  const cells = new Map<string, { author: AuthorHandle; path: RepoPath; touches: number; first: CommitterTime; last: CommitterTime }>();
+  const cells = new Map<
+    string,
+    {
+      author: AuthorHandle;
+      path: RepoPath;
+      touches: number;
+      first: CommitterTime;
+      last: CommitterTime;
+    }
+  >();
   for (const c of commits) {
     if (c.meta.isMerge) continue;
     const author = c.meta.author;
@@ -675,7 +699,13 @@ function buildAuthorMatrix(commits: readonly WalkedCommit[]): AuthorFileMatrix {
     }
   }
   const arr: AuthorFileCell[] = [...cells.values()]
-    .map((c) => ({ author: c.author, path: c.path, touches: c.touches, firstTouch: c.first, lastTouch: c.last }))
+    .map((c) => ({
+      author: c.author,
+      path: c.path,
+      touches: c.touches,
+      firstTouch: c.first,
+      lastTouch: c.last,
+    }))
     .sort((a, b) => cmp(a.author, b.author) || cmp(a.path, b.path));
   return {
     cells: arr,
@@ -690,7 +720,9 @@ function safeJsonObject(text: string): Record<string, unknown> {
   if (text.trim() === '') return {};
   try {
     const v: unknown = JSON.parse(text);
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    return typeof v === 'object' && v !== null && !Array.isArray(v)
+      ? (v as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
@@ -711,11 +743,23 @@ function npmDeltas(oldText: string, newText: string): DependencyDelta[] {
     const oldMap = safeJsonObject(JSON.stringify(oldPkg[field] ?? {}));
     const newMap = safeJsonObject(JSON.stringify(newPkg[field] ?? {}));
     for (const name of new Set([...Object.keys(oldMap), ...Object.keys(newMap)])) {
-      const o = typeof oldMap[name] === 'string' ? (oldMap[name] as string) : oldMap[name] === undefined ? null : String(oldMap[name]);
-      const n = typeof newMap[name] === 'string' ? (newMap[name] as string) : newMap[name] === undefined ? null : String(newMap[name]);
+      const o =
+        typeof oldMap[name] === 'string'
+          ? (oldMap[name] as string)
+          : oldMap[name] === undefined
+            ? null
+            : String(oldMap[name]);
+      const n =
+        typeof newMap[name] === 'string'
+          ? (newMap[name] as string)
+          : newMap[name] === undefined
+            ? null
+            : String(newMap[name]);
       if (o === null && n !== null) deltas.push({ name, change: 'added', from: null, to: n, kind });
-      else if (o !== null && n === null) deltas.push({ name, change: 'removed', from: o, to: null, kind });
-      else if (o !== null && n !== null && o !== n) deltas.push({ name, change: 'version-changed', from: o, to: n, kind });
+      else if (o !== null && n === null)
+        deltas.push({ name, change: 'removed', from: o, to: null, kind });
+      else if (o !== null && n !== null && o !== n)
+        deltas.push({ name, change: 'version-changed', from: o, to: n, kind });
     }
   }
   return deltas;
@@ -724,25 +768,37 @@ function npmDeltas(oldText: string, newText: string): DependencyDelta[] {
 /** Generic (all non-npm ecosystems for v1, Q-62): a line-set diff, `kind: unknown`. */
 function genericDeltas(oldText: string, newText: string): DependencyDelta[] {
   const lines = (t: string): Set<string> =>
-    new Set(t.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#')));
+    new Set(
+      t
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l !== '' && !l.startsWith('#'))
+    );
   const oldSet = lines(oldText);
   const newSet = lines(newText);
   const deltas: DependencyDelta[] = [];
-  for (const l of oldSet) if (!newSet.has(l)) deltas.push({ name: l, change: 'removed', from: l, to: null, kind: 'unknown' });
-  for (const l of newSet) if (!oldSet.has(l)) deltas.push({ name: l, change: 'added', from: null, to: l, kind: 'unknown' });
+  for (const l of oldSet)
+    if (!newSet.has(l))
+      deltas.push({ name: l, change: 'removed', from: l, to: null, kind: 'unknown' });
+  for (const l of newSet)
+    if (!oldSet.has(l))
+      deltas.push({ name: l, change: 'added', from: null, to: l, kind: 'unknown' });
   return deltas;
 }
 
 function manifestDeltas(ecosystem: Ecosystem, oldText: string, newText: string): DependencyDelta[] {
-  const deltas = ecosystem === 'npm' ? npmDeltas(oldText, newText) : genericDeltas(oldText, newText);
-  return deltas.sort((a, b) => cmp(a.kind, b.kind) || cmp(a.name, b.name) || cmp(a.change, b.change));
+  const deltas =
+    ecosystem === 'npm' ? npmDeltas(oldText, newText) : genericDeltas(oldText, newText);
+  return deltas.sort(
+    (a, b) => cmp(a.kind, b.kind) || cmp(a.name, b.name) || cmp(a.change, b.change)
+  );
 }
 
 async function buildManifestTimeline(
   git: GitExec,
   commits: readonly WalkedCommit[],
   config: FactBaseConfig,
-  guard: Guard,
+  guard: Guard
 ): Promise<ManifestTimeline> {
   const manifestsSeen = new Set<string>();
   const events: ManifestEvent[] = [];
@@ -769,7 +825,10 @@ async function buildManifestTimeline(
     }
   }
   events.sort(
-    (a, b) => compareCommitterTime(a.committerTime, b.committerTime) || cmp(a.manifest, b.manifest) || cmp(a.at, b.at),
+    (a, b) =>
+      compareCommitterTime(a.committerTime, b.committerTime) ||
+      cmp(a.manifest, b.manifest) ||
+      cmp(a.at, b.at)
   );
   return { manifests: [...manifestsSeen].sort().map((p) => p as RepoPath), events };
 }
@@ -806,7 +865,11 @@ function scanImports(text: string): readonly ScannedImport[] {
     }
     const specifier = m[4] ?? '';
     const typeOnly = /^\s*type[\s{*]/.test(clause);
-    const kind: ImportEdge['kind'] = typeOnly ? 'type-only' : m[1] === 'export' ? 're-export' : 'value';
+    const kind: ImportEdge['kind'] = typeOnly
+      ? 'type-only'
+      : m[1] === 'export'
+        ? 're-export'
+        : 'value';
     found.push({ specifier, kind, line: lineOf(m.index + m[0].lastIndexOf(specifier)) });
   }
   BARE_RE.lastIndex = 0;
@@ -833,11 +896,15 @@ function resolveRelative(
   fromPath: string,
   specifier: string,
   treePaths: ReadonlySet<string>,
-  exts: readonly string[],
+  exts: readonly string[]
 ): RepoPath | null {
   const clean = specifier.replace(/[?#].*$/, '');
   if (!(clean.startsWith('.') || clean.startsWith('/'))) return null;
-  const segs = clean.startsWith('/') ? [] : posixDirname(fromPath).split('/').filter((s) => s !== '');
+  const segs = clean.startsWith('/')
+    ? []
+    : posixDirname(fromPath)
+        .split('/')
+        .filter((s) => s !== '');
   for (const seg of (clean.startsWith('/') ? clean.slice(1) : clean).split('/')) {
     if (seg === '' || seg === '.') continue;
     if (seg === '..') {
@@ -866,7 +933,7 @@ async function buildImportGraphForBoundary(
   b: EpochBoundary,
   treeMap: ReadonlyMap<RepoPath, GitObjectId>,
   contents: ReadonlyMap<RepoPath, string>,
-  config: FactBaseConfig,
+  config: FactBaseConfig
 ): Promise<ImportGraphSnapshot> {
   const treePaths = new Set<string>([...treeMap.keys()]);
   const edges: ImportEdge[] = [];
@@ -882,14 +949,22 @@ async function buildImportGraphForBoundary(
       edges.push({ from: p, toSpecifier: imp.specifier, toPath, kind: imp.kind, external });
     }
   }
-  edges.sort((x, y) => cmp(x.from, y.from) || cmp(x.toSpecifier, y.toSpecifier) || cmp(x.kind, y.kind));
-  return { epoch: b.epoch, at: b.at, edges, modulesScanned: contents.size, unresolvedSpecifiers: unresolved };
+  edges.sort(
+    (x, y) => cmp(x.from, y.from) || cmp(x.toSpecifier, y.toSpecifier) || cmp(x.kind, y.kind)
+  );
+  return {
+    epoch: b.epoch,
+    at: b.at,
+    edges,
+    modulesScanned: contents.size,
+    unresolvedSpecifiers: unresolved,
+  };
 }
 
 function buildDocsForBoundary(
   b: EpochBoundary,
   docContents: ReadonlyMap<RepoPath, string>,
-  matchedKinds: ReadonlyMap<RepoPath, DocSnapshot['kind']>,
+  matchedKinds: ReadonlyMap<RepoPath, DocSnapshot['kind']>
 ): readonly DocSnapshot[] {
   const snapshots: DocSnapshot[] = [];
   for (const [path, kind] of matchedKinds) {
@@ -925,7 +1000,7 @@ async function proveNegativeSpaceForProbe(
   probe: BoundaryProbe,
   config: FactBaseConfig,
   guard: Guard,
-  tipTime: CommitterTime | null,
+  tipTime: CommitterTime | null
 ): Promise<NegativeSpaceProof> {
   const forbidden = (spec: string): boolean =>
     probe.forbid === 'external-import' ? isExternalSpecifier(spec) : forgeModuleOf(spec) !== null;
@@ -938,14 +1013,23 @@ async function proveNegativeSpaceForProbe(
   for (const c of commits) {
     const scoped = c.changes.filter(
       (ch) =>
-        (ch.status === 'A' || ch.status === 'M' || ch.status === 'R' || ch.status === 'C' || ch.status === 'T') &&
+        (ch.status === 'A' ||
+          ch.status === 'M' ||
+          ch.status === 'R' ||
+          ch.status === 'C' ||
+          ch.status === 'T') &&
         matchesGlob(probe.scope, ch.path) &&
-        config.sourceExtensions.some((e) => ch.path.endsWith(e)),
+        config.sourceExtensions.some((e) => ch.path.endsWith(e))
     );
     if (scoped.length === 0) continue;
     if (firstScopeTime === null) firstScopeTime = c.meta.committerTime;
 
-    const idMap = await treeBlobIds(git, c.meta.sha, scoped.map((s) => s.path), guard);
+    const idMap = await treeBlobIds(
+      git,
+      c.meta.sha,
+      scoped.map((s) => s.path),
+      guard
+    );
     const contents = await readBlobContents(git, idMap, guard);
     for (const ch of scoped) {
       const text = contents.get(ch.path);
@@ -962,7 +1046,10 @@ async function proveNegativeSpaceForProbe(
           line: imp.line,
           specifier: imp.specifier,
         };
-        if (firstBreach === null || compareCommitterTime(breach.committerTime, firstBreach.committerTime) < 0) {
+        if (
+          firstBreach === null ||
+          compareCommitterTime(breach.committerTime, firstBreach.committerTime) < 0
+        ) {
           firstBreach = breach;
         }
       }
@@ -974,7 +1061,11 @@ async function proveNegativeSpaceForProbe(
   if (filesScanned === 0) held = false;
 
   const spanFrom = firstScopeTime;
-  const spanTo = held ? (firstScopeTime === null ? null : tipTime) : (firstBreach?.committerTime ?? null);
+  const spanTo = held
+    ? firstScopeTime === null
+      ? null
+      : tipTime
+    : (firstBreach?.committerTime ?? null);
   return {
     probe,
     held,
@@ -984,7 +1075,12 @@ async function proveNegativeSpaceForProbe(
     spanTo,
     firstBreach,
     // Run-independent: keyed by the probe's identity, so a human's rejection tombstones it (spec 04 §6).
-    regularity: regularityKey({ kind: 'negative-space', id: probe.id, scope: probe.scope, forbid: probe.forbid }),
+    regularity: regularityKey({
+      kind: 'negative-space',
+      id: probe.id,
+      scope: probe.scope,
+      forbid: probe.forbid,
+    }),
   };
 }
 
@@ -1006,9 +1102,11 @@ export async function mineFactBase(git: GitExec, input: MineInput): Promise<Mine
   const guard = new Guard(config.budget);
   try {
     const tipId = await revParse(git, input.range.to);
-    if (tipId === null) throw new Error(`distillation: cannot resolve range.to=${JSON.stringify(input.range.to)}`);
+    if (tipId === null)
+      throw new Error(`distillation: cannot resolve range.to=${JSON.stringify(input.range.to)}`);
     const tipP = parseCommitSha(tipId);
-    if (!tipP.ok) throw new Error(`distillation: range.to resolved to an unsupported object id ${tipId}`);
+    if (!tipP.ok)
+      throw new Error(`distillation: range.to resolved to an unsupported object id ${tipId}`);
     const tip = tipP.value;
 
     const walked = await walkCommits(git, input.range, {
@@ -1036,7 +1134,8 @@ export async function mineFactBase(git: GitExec, input: MineInput): Promise<Mine
         ? input.boundaries
         : [{ epoch: unwrap(parseEpochId('e0')), at: tip }];
 
-    const tipTime = commits.length > 0 ? (commits[commits.length - 1] as WalkedCommit).meta.committerTime : null;
+    const tipTime =
+      commits.length > 0 ? (commits[commits.length - 1] as WalkedCommit).meta.committerTime : null;
 
     // Whole-range folds.
     const coChange = buildCoChange(commits);
@@ -1047,7 +1146,9 @@ export async function mineFactBase(git: GitExec, input: MineInput): Promise<Mine
 
     const negativeSpace: NegativeSpaceProof[] = [];
     for (const probe of config.boundaryProbes) {
-      negativeSpace.push(await proveNegativeSpaceForProbe(git, commits, probe, config, guard, tipTime));
+      negativeSpace.push(
+        await proveNegativeSpaceForProbe(git, commits, probe, config, guard, tipTime)
+      );
     }
     negativeSpace.sort((a, b) => cmp(a.probe.id, b.probe.id));
 
@@ -1057,7 +1158,9 @@ export async function mineFactBase(git: GitExec, input: MineInput): Promise<Mine
     for (const b of boundaries) {
       const treeMap = await treeBlobIds(git, b.at, null, guard);
 
-      const sourcePaths = [...treeMap.keys()].filter((p) => config.sourceExtensions.some((e) => p.endsWith(e)));
+      const sourcePaths = [...treeMap.keys()].filter((p) =>
+        config.sourceExtensions.some((e) => p.endsWith(e))
+      );
       const srcIdMap = new Map<RepoPath, GitObjectId>();
       for (const p of sourcePaths) {
         const id = treeMap.get(p);
@@ -1080,7 +1183,9 @@ export async function mineFactBase(git: GitExec, input: MineInput): Promise<Mine
       docSnapshots.push(...buildDocsForBoundary(b, docContents, matchedKinds));
     }
     importGraphs.sort((a, b) => cmp(a.epoch, b.epoch) || cmp(a.at, b.at));
-    docSnapshots.sort((a, b) => cmp(a.epoch, b.epoch) || cmp(a.path, b.path) || cmp(a.kind, b.kind));
+    docSnapshots.sort(
+      (a, b) => cmp(a.epoch, b.epoch) || cmp(a.path, b.path) || cmp(a.kind, b.kind)
+    );
 
     const rangeDigest: Sha256Ref = unwrap(contentHash([...shas]));
     const factBase: FactBase = {

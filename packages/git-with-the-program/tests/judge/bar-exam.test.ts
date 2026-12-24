@@ -77,13 +77,15 @@ function sealCase(klass: AssertionClass, hunks: readonly Hunk[]): SealedEvidence
         statement: 'Engine core imports no forge-specific APIs; GitHub access lives in adapters/',
         class: klass,
         scope: [glob('src/core/**')],
-        ...(klass === 'dependency' ? { check: { kind: 'forbidden-imports', sets: ['forge'] } } : {}),
+        ...(klass === 'dependency'
+          ? { check: { kind: 'forbidden-imports', sets: ['forge'] } }
+          : {}),
       },
       charterExcerpt: 'fixture charter excerpt',
       hunks,
       ring: 'hunk' as const,
       precedent: null,
-    }),
+    })
   );
 }
 
@@ -110,9 +112,14 @@ const CANDIDATE: JudgeSeat = {
   prompt: unwrap(parsePromptHash(`sha256:${'a'.repeat(64)}`)),
 };
 
-const MANIFEST = ['schema_version: 0.1.0', 'watermark:', '  last_walked: null', '  last_epoch: e0', 'judges: []', ''].join(
-  '\n',
-);
+const MANIFEST = [
+  'schema_version: 0.1.0',
+  'watermark:',
+  '  last_walked: null',
+  '  last_epoch: e0',
+  'judges: []',
+  '',
+].join('\n');
 
 /** The faithful judge under test: the shipped deterministic oracle. */
 const faithful: Judge = judgeImportBoundary;
@@ -140,7 +147,10 @@ describe('the bar exam blocks seating on any mismatch (spec 03 §6)', () => {
     // PRE-003 (aligned) still matches; the two drifts and the abstain do not.
     expect(report.failed).toBe(3);
     expect(report.seatingAllowed).toBe(false);
-    const failedIds = report.results.filter((r) => !r.agrees).map((r) => r.caseId).sort();
+    const failedIds = report.results
+      .filter((r) => !r.agrees)
+      .map((r) => r.caseId)
+      .sort();
     expect(failedIds).toEqual(['PRE-001', 'PRE-002', 'PRE-004']);
     // Every mismatch names exactly one reason.
     expect(report.results.find((r) => r.caseId === 'PRE-001')?.mismatch).toEqual({
@@ -161,11 +171,18 @@ describe('the bar exam blocks seating on any mismatch (spec 03 §6)', () => {
     const report = await runBarExam(CANDIDATE, wrongSeverity, CORPUS);
     expect(report.seatingAllowed).toBe(false);
     const pre001 = report.results.find((r) => r.caseId === 'PRE-001');
-    expect(pre001?.mismatch).toEqual({ field: 'severity', expected: 'breach', actual: 'entrenches' });
+    expect(pre001?.mismatch).toEqual({
+      field: 'severity',
+      expected: 'breach',
+      actual: 'entrenches',
+    });
   });
 
   it('a MUTATED PROMPT HASH is a different judge: its passing report cannot seat the original, and vice versa', async () => {
-    const mutated: JudgeSeat = { ...CANDIDATE, prompt: unwrap(parsePromptHash(`sha256:${'b'.repeat(64)}`)) };
+    const mutated: JudgeSeat = {
+      ...CANDIDATE,
+      prompt: unwrap(parsePromptHash(`sha256:${'b'.repeat(64)}`)),
+    };
     // A change to the prompt hash changes the seat identity (spec 03 §6).
     expect(unwrap(judgeSeatHash(mutated))).not.toBe(unwrap(judgeSeatHash(CANDIDATE)));
 
@@ -217,7 +234,17 @@ describe('seating produces a PROPOSED manifest diff and never writes .program/ (
   });
 
   it('refuses to seat over an already-seated id', async () => {
-    const seated = ['schema_version: 0.1.0', 'watermark:', '  last_walked: null', '  last_epoch: e0', 'judges:', '  - id: invariant-judge', '    model: claude-opus-5-5', `    prompt: sha256:${'a'.repeat(64)}`, ''].join('\n');
+    const seated = [
+      'schema_version: 0.1.0',
+      'watermark:',
+      '  last_walked: null',
+      '  last_epoch: e0',
+      'judges:',
+      '  - id: invariant-judge',
+      '    model: claude-opus-5-5',
+      `    prompt: sha256:${'a'.repeat(64)}`,
+      '',
+    ].join('\n');
     const report = await runBarExam(CANDIDATE, faithful, CORPUS);
     expect(() => proposeSeating(seated, CANDIDATE, report)).toThrow(SeatingBlockedError);
   });
@@ -277,10 +304,24 @@ describe('ruling comparison and corpus validation', () => {
       precedent: unwrap(parsePrecedentId(pre)),
     });
     expect(
-      compareRuling({ verdict: 'regression', severity: 'breach', precedent: unwrap(parsePrecedentId('PRE-007')) }, reg('PRE-007')),
+      compareRuling(
+        {
+          verdict: 'regression',
+          severity: 'breach',
+          precedent: unwrap(parsePrecedentId('PRE-007')),
+        },
+        reg('PRE-007')
+      )
     ).toBeNull();
     expect(
-      compareRuling({ verdict: 'regression', severity: 'breach', precedent: unwrap(parsePrecedentId('PRE-007')) }, reg('PRE-008')),
+      compareRuling(
+        {
+          verdict: 'regression',
+          severity: 'breach',
+          precedent: unwrap(parsePrecedentId('PRE-007')),
+        },
+        reg('PRE-008')
+      )
     ).toEqual({ field: 'precedent', expected: 'PRE-007', actual: 'PRE-008' });
   });
 
@@ -309,7 +350,11 @@ describe('ruling comparison and corpus validation', () => {
       ruling: 'killed' as const,
       evidence: ['pr#41'] as const,
     };
-    const barCase = toBarExamCase({ precedent, evidence: CASE_BREACH, expected: { verdict: 'regression', severity: 'breach', precedent: precedent.id } });
+    const barCase = toBarExamCase({
+      precedent,
+      evidence: CASE_BREACH,
+      expected: { verdict: 'regression', severity: 'breach', precedent: precedent.id },
+    });
     expect(barCase.id).toBe('PRE-042');
     expect(barCase.note).toBe('reqwest inside core');
     expect(barCase.evidence).toBe(CASE_BREACH);
@@ -317,7 +362,9 @@ describe('ruling comparison and corpus validation', () => {
 
   it('renders a minimal, applyable single-hunk unified diff', () => {
     const diff = unifiedDiff('f.txt', 'a\nb\nc', 'a\nX\nc');
-    expect(diff).toBe(['--- a/f.txt', '+++ b/f.txt', '@@ -1,3 +1,3 @@', ' a', '-b', '+X', ' c'].join('\n'));
+    expect(diff).toBe(
+      ['--- a/f.txt', '+++ b/f.txt', '@@ -1,3 +1,3 @@', ' a', '-b', '+X', ' c'].join('\n')
+    );
     expect(unifiedDiff('f.txt', 'same', 'same')).toBe('');
   });
 });

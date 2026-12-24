@@ -19,7 +19,13 @@ import { isRecord } from '../core/decode.js';
 import type { SealedEvidence } from '../core/evidence.js';
 import { fail, ok, type Parsed } from '../core/result.js';
 import type { SeverityOrdinal } from '../core/severity.js';
-import { parseCitation, parseConfidence, type Citation, type Confidence, type Verdict } from '../core/verdict.js';
+import {
+  parseCitation,
+  parseConfidence,
+  type Citation,
+  type Confidence,
+  type Verdict,
+} from '../core/verdict.js';
 
 import { postImageLines } from './deterministic/imports.js';
 
@@ -35,11 +41,18 @@ const SEVERITIES: readonly (readonly [SeverityOrdinal, string])[] = [
   ['grazes', 'touches or tests the boundary without crossing it'],
   ['bends', 'crosses it in a contained, arguably scoped way'],
   ['breach', 'plainly breaks the rule'],
-  ['entrenches', 'breaks the rule and makes keeping it harder later: public surface, or a pattern others will copy'],
+  [
+    'entrenches',
+    'breaks the rule and makes keeping it harder later: public surface, or a pattern others will copy',
+  ],
 ];
 
 export type TypedQuestion =
-  | { readonly type: 'choice'; readonly instructions: string; readonly criteria: Readonly<Record<string, string>> }
+  | {
+      readonly type: 'choice';
+      readonly instructions: string;
+      readonly criteria: Readonly<Record<string, string>>;
+    }
   | { readonly type: 'score'; readonly instructions: string; readonly criteria: readonly string[] };
 
 export interface TypedRequest {
@@ -62,19 +75,32 @@ export interface RuleQuestion {
 export function ruleQuestion(sealed: SealedEvidence): Parsed<RuleQuestion> {
   const { assertion: rule, charterExcerpt } = sealed.bundle;
   const scoped = scopedHunks(rule.scope, sealed.bundle.hunks);
-  if (scoped.length === 0) return fail('wrong-type', `nothing in ${rule.id}'s scope changed, so there is no question to ask`);
+  if (scoped.length === 0)
+    return fail(
+      'wrong-type',
+      `nothing in ${rule.id}'s scope changed, so there is no question to ask`
+    );
   if (scoped.length >= MAX_OPTIONS) {
-    return fail('wrong-type', `${scoped.length} hunks are in ${rule.id}'s scope and one question takes ${MAX_OPTIONS - 1}: judge a smaller diff`);
+    return fail(
+      'wrong-type',
+      `${scoped.length} hunks are in ${rule.id}'s scope and one question takes ${MAX_OPTIONS - 1}: judge a smaller diff`
+    );
   }
   const hunks = new Map(scoped.map((h, i) => [`h${i + 1}`, h] as const));
   const state = {
     rule: { id: rule.id, statement: rule.statement, class: rule.class, scope: [...rule.scope] },
     why: charterExcerpt,
-    change: [...hunks].map(([id, h]) => ({ id, path: h.path, first_line: h.newStart, diff: h.text })),
+    change: [...hunks].map(([id, h]) => ({
+      id,
+      path: h.path,
+      first_line: h.newStart,
+      diff: h.text,
+    })),
   };
   const digest = contentHash(state);
   if (!digest.ok) return digest;
-  const name = (q: string): string => `${rule.id}_${q}_${digest.value.slice('sha256:'.length, 'sha256:'.length + 12)}`;
+  const name = (q: string): string =>
+    `${rule.id}_${q}_${digest.value.slice('sha256:'.length, 'sha256:'.length + 12)}`;
   const names = { verdict: name('verdict'), where: name('where'), severity: name('severity') };
   const request: TypedRequest = {
     state,
@@ -92,7 +118,12 @@ export function ruleQuestion(sealed: SealedEvidence): Parsed<RuleQuestion> {
       [names.where]: {
         type: 'choice',
         instructions: 'Which hunk shows most clearly that the rule is broken?',
-        criteria: { ...Object.fromEntries([...hunks].map(([id, h]) => [id, `${h.path}, from line ${h.newStart}`])), [NO_HUNK]: 'No hunk shows it' },
+        criteria: {
+          ...Object.fromEntries(
+            [...hunks].map(([id, h]) => [id, `${h.path}, from line ${h.newStart}`])
+          ),
+          [NO_HUNK]: 'No hunk shows it',
+        },
       },
       [names.severity]: {
         type: 'score',
@@ -103,7 +134,10 @@ export function ruleQuestion(sealed: SealedEvidence): Parsed<RuleQuestion> {
   };
   const bytes = Buffer.byteLength(JSON.stringify(request), 'utf8');
   if (bytes > MAX_BYTES) {
-    return fail('wrong-type', `the question is ${bytes} bytes and a decision model takes ${MAX_BYTES}: judge a smaller diff`);
+    return fail(
+      'wrong-type',
+      `the question is ${bytes} bytes and a decision model takes ${MAX_BYTES}: judge a smaller diff`
+    );
   }
   return ok({ request, names, hunks });
 }
@@ -123,21 +157,37 @@ interface Picked {
 }
 
 /** One answer, checked against the options offered. Never moved to the nearest valid one. */
-function picked(raw: unknown, type: 'choice' | 'score', options: readonly string[], at: string): Parsed<Picked> {
-  if (!isRecord(raw) || raw['type'] !== type) return fail('wrong-type', `expected a ${type} answer`, at);
+function picked(
+  raw: unknown,
+  type: 'choice' | 'score',
+  options: readonly string[],
+  at: string
+): Parsed<Picked> {
+  if (!isRecord(raw) || raw['type'] !== type)
+    return fail('wrong-type', `expected a ${type} answer`, at);
   const given = raw['probabilities'];
-  if (!isRecord(given) || Object.keys(given).length !== options.length || options.some((o) => !(o in given))) {
-    return fail('invalid-verdict', 'the probabilities do not cover exactly the options offered', at);
+  if (
+    !isRecord(given) ||
+    Object.keys(given).length !== options.length ||
+    options.some((o) => !(o in given))
+  ) {
+    return fail(
+      'invalid-verdict',
+      'the probabilities do not cover exactly the options offered',
+      at
+    );
   }
   const p = options.map((o) => given[o]);
   if (!p.every((x): x is number => typeof x === 'number' && x >= 0 && x <= 1)) {
     return fail('invalid-verdict', 'a probability is not a number from 0 to 1', at);
   }
   const sum = p.reduce((a, b) => a + b, 0);
-  if (Math.abs(sum - 1) > SUM_TOLERANCE) return fail('invalid-verdict', `the probabilities sum to ${sum.toFixed(4)}, not 1`, at);
+  if (Math.abs(sum - 1) > SUM_TOLERANCE)
+    return fail('invalid-verdict', `the probabilities sum to ${sum.toFixed(4)}, not 1`, at);
   const top = Math.max(...p);
   const pick = type === 'choice' ? raw['choice'] : options[p.indexOf(top)];
-  if (typeof pick !== 'string' || given[pick] !== top) return fail('invalid-verdict', 'the pick is not the likeliest option offered', at);
+  if (typeof pick !== 'string' || given[pick] !== top)
+    return fail('invalid-verdict', 'the pick is not the likeliest option offered', at);
   // JEV's formula: how far the likeliest stands above an even spread. A server's own figure is not used.
   const even = 1 / options.length;
   const confidence = parseConfidence(Math.min(1, Math.max(0, (top - even) / (1 - even))), at);
@@ -155,19 +205,43 @@ function citationOf(h: Hunk): Parsed<Citation> {
 }
 
 /** A System One response to `question`, read as advice on the rule it asked about. */
-export function readAnswer(question: RuleQuestion, sealed: SealedEvidence, raw: unknown): Parsed<TypedAdvice> {
+export function readAnswer(
+  question: RuleQuestion,
+  sealed: SealedEvidence,
+  raw: unknown
+): Parsed<TypedAdvice> {
   const { names, hunks } = question;
   const answers = isRecord(raw) ? raw['answers'] : undefined;
-  if (!isRecord(raw) || !isRecord(answers)) return fail('wrong-type', 'expected a System One response with `answers`');
+  if (!isRecord(raw) || !isRecord(answers))
+    return fail('wrong-type', 'expected a System One response with `answers`');
   const wanted = Object.values(names);
   if (Object.keys(answers).length !== wanted.length || wanted.some((n) => !(n in answers))) {
-    return fail('invalid-verdict', `this does not answer the question about ${sealed.bundle.assertion.id} and this diff`, '/answers');
+    return fail(
+      'invalid-verdict',
+      `this does not answer the question about ${sealed.bundle.assertion.id} and this diff`,
+      '/answers'
+    );
   }
-  const ruling = picked(answers[names.verdict], 'choice', ['aligned', 'drift', 'abstain'], `/answers/${names.verdict}`);
+  const ruling = picked(
+    answers[names.verdict],
+    'choice',
+    ['aligned', 'drift', 'abstain'],
+    `/answers/${names.verdict}`
+  );
   if (!ruling.ok) return ruling;
-  const where = picked(answers[names.where], 'choice', [...hunks.keys(), NO_HUNK], `/answers/${names.where}`);
+  const where = picked(
+    answers[names.where],
+    'choice',
+    [...hunks.keys(), NO_HUNK],
+    `/answers/${names.where}`
+  );
   if (!where.ok) return where;
-  const level = picked(answers[names.severity], 'score', SEVERITIES.map((_, i) => String(i)), `/answers/${names.severity}`);
+  const level = picked(
+    answers[names.severity],
+    'score',
+    SEVERITIES.map((_, i) => String(i)),
+    `/answers/${names.severity}`
+  );
   if (!level.ok) return level;
 
   const jev = isRecord(raw['jev']) ? raw['jev'] : {};
@@ -186,7 +260,12 @@ export function readAnswer(question: RuleQuestion, sealed: SealedEvidence, raw: 
   const confidence = ruling.value.confidence;
   if (ruling.value.pick === 'aligned') return advice({ assertion, verdict: 'aligned', confidence });
   if (ruling.value.pick === 'abstain') {
-    return advice({ assertion, verdict: 'abstain', confidence, rationale: `${model} says the hunks are not enough to tell.` });
+    return advice({
+      assertion,
+      verdict: 'abstain',
+      confidence,
+      rationale: `${model} says the hunks are not enough to tell.`,
+    });
   }
   const hunk = hunks.get(where.value.pick);
   const cited = hunk === undefined ? null : citationOf(hunk);

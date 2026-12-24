@@ -12,13 +12,28 @@ import type { Assertion } from '../core/assertion.js';
 import { fail, ok, type Parsed } from '../core/result.js';
 import { replaceAssertionField } from '../ledger/firing.js';
 
-import { constitutionRef, markOf, type Constitution, type ConstitutionRule } from './constitution.js';
+import {
+  constitutionRef,
+  markOf,
+  type Constitution,
+  type ConstitutionRule,
+} from './constitution.js';
 
 export type SyncEntry =
   /** In the constitution, not in the program. */
-  | { readonly kind: 'added'; readonly id: string; readonly rule: ConstitutionRule; readonly scope: readonly string[] }
+  | {
+      readonly kind: 'added';
+      readonly id: string;
+      readonly rule: ConstitutionRule;
+      readonly scope: readonly string[];
+    }
   /** Same rule, new wording: the id, scope and weights stay. */
-  | { readonly kind: 'reworded'; readonly assertion: Assertion; readonly rule: ConstitutionRule; readonly oldMark: string }
+  | {
+      readonly kind: 'reworded';
+      readonly assertion: Assertion;
+      readonly rule: ConstitutionRule;
+      readonly oldMark: string;
+    }
   /** Its rule left the constitution: an INV-* retires, a CAND-* (never law) is dropped. */
   | { readonly kind: 'removed'; readonly assertion: Assertion }
   /** Still a rule in the constitution, but retired or amended in the program. A person decides. */
@@ -68,7 +83,11 @@ export function scopeFromText(statement: string, tree: readonly string[]): reado
   for (const m of statement.matchAll(/`([^`\s]+)`/g)) {
     const path = (m[1] as string).replace(/^\.\//, '').replace(/\/+$/, '');
     if (path === '' || /[*?[\]{}]/.test(path)) continue;
-    const glob = files.has(path) ? path : tree.some((f) => f.startsWith(`${path}/`)) ? `${path}/**` : null;
+    const glob = files.has(path)
+      ? path
+      : tree.some((f) => f.startsWith(`${path}/`))
+        ? `${path}/**`
+        : null;
     if (glob !== null && !out.includes(glob)) out.push(glob);
   }
   return out;
@@ -83,7 +102,7 @@ const isTerminal = (a: Assertion): boolean => a.status === 'retired' || a.status
 export function planSync(
   constitution: Constitution,
   current: readonly Assertion[],
-  tree: readonly string[],
+  tree: readonly string[]
 ): SyncPlan {
   const byMark = new Map<string, Assertion>();
   const manual: Assertion[] = [];
@@ -103,13 +122,17 @@ export function planSync(
       continue;
     }
     claimed.add(a);
-    entries.push(isTerminal(a) ? { kind: 'conflict', assertion: a, rule } : { kind: 'unchanged', assertion: a });
+    entries.push(
+      isTerminal(a) ? { kind: 'conflict', assertion: a, rule } : { kind: 'unchanged', assertion: a }
+    );
   }
 
   // Pair what is left by likeness, best match first, so two rules edited in one go do not swap.
   const orphans = [...byMark.values()].filter((a) => !claimed.has(a) && !isTerminal(a));
   const pairs = unmatched
-    .flatMap((rule) => orphans.map((a) => ({ rule, a, score: similarity(rule.statement, a.statement) })))
+    .flatMap((rule) =>
+      orphans.map((a) => ({ rule, a, score: similarity(rule.statement, a.statement) }))
+    )
     .filter((p) => p.score >= SAME_RULE)
     .sort((p, q) => q.score - p.score || p.rule.line - q.rule.line);
   const paired = new Set<ConstitutionRule>();
@@ -140,7 +163,10 @@ const quoted = (s: string): string => JSON.stringify(s);
 
 /** A new derived assertion. `inferred`, so it is not enforced until a person ratifies it. */
 export function renderAdded(e: Extract<SyncEntry, { kind: 'added' }>, path: string): string {
-  const provenance = [constitutionRef(path, e.rule.mark), ...(e.rule.sourceNote === null ? [] : [e.rule.sourceNote])];
+  const provenance = [
+    constitutionRef(path, e.rule.mark),
+    ...(e.rule.sourceNote === null ? [] : [e.rule.sourceNote]),
+  ];
   return [
     `- id: ${e.id}`,
     `  statement: ${quoted(e.rule.statement)}`,
@@ -161,7 +187,12 @@ export function renderAdded(e: Extract<SyncEntry, { kind: 'added' }>, path: stri
 /** `[start, end)` lines of one `- id:` block; comments above the next item belong to that item. */
 function blockOf(lines: readonly string[], id: string): Parsed<readonly [number, number]> {
   const starts = lines.flatMap((l, i) => (/^-\s+id:\s*([^\s#]+)/.exec(l)?.[1] === id ? [i] : []));
-  if (starts.length !== 1) return fail('strictness', `expected one \`- id: ${id}\` entry, found ${starts.length}`, `/${id}`);
+  if (starts.length !== 1)
+    return fail(
+      'strictness',
+      `expected one \`- id: ${id}\` entry, found ${starts.length}`,
+      `/${id}`
+    );
   const start = starts[0] as number;
   let end = start + 1;
   while (end < lines.length && !/^-\s/.test(lines[end] as string)) end += 1;
@@ -169,7 +200,11 @@ function blockOf(lines: readonly string[], id: string): Parsed<readonly [number,
   return ok([start, end]);
 }
 
-function reword(yaml: string, e: Extract<SyncEntry, { kind: 'reworded' }>, path: string): Parsed<string> {
+function reword(
+  yaml: string,
+  e: Extract<SyncEntry, { kind: 'reworded' }>,
+  path: string
+): Parsed<string> {
   const id = e.assertion.id;
   const lines = yaml.split('\n');
   const block = blockOf(lines, id);
@@ -193,7 +228,7 @@ function reword(yaml: string, e: Extract<SyncEntry, { kind: 'reworded' }>, path:
     return fail(
       'strictness',
       `${id} is not laid out as \`gwtp program sync\` writes it (one quoted \`statement:\` line and one ${e.oldMark} mark), so edit it by hand`,
-      `/${id}`,
+      `/${id}`
     );
   }
   return ok(lines.join('\n'));

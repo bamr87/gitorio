@@ -27,12 +27,18 @@ export interface Ruling {
 export async function judgeRule(enforcement: Enforcement, sealed: SealedEvidence): Promise<Ruling> {
   const rule = sealed.bundle.assertion;
   const seat = seatForCheck(rule.check);
-  const abstain = (rationale: string): Verdict => ({ assertion: rule.id, verdict: 'abstain', rationale });
+  const abstain = (rationale: string): Verdict => ({
+    assertion: rule.id,
+    verdict: 'abstain',
+    rationale,
+  });
 
   if (scopedHunks(rule.scope, sealed.bundle.hunks).length === 0) {
     return {
       outcome: 'untouched',
-      verdict: abstain(`Nothing in ${rule.id}'s scope (${rule.scope.join(', ')}) changed, so there is nothing to rule on.`),
+      verdict: abstain(
+        `Nothing in ${rule.id}'s scope (${rule.scope.join(', ')}) changed, so there is nothing to rule on.`
+      ),
       judge: null,
     };
   }
@@ -41,7 +47,7 @@ export async function judgeRule(enforcement: Enforcement, sealed: SealedEvidence
       outcome: 'open',
       verdict: abstain(
         `${rule.id} carries no \`check\`, so no program can say whether this change keeps it. A person can add a ` +
-          'check to the rule, or the rule can be put to a decision model as a typed question.',
+          'check to the rule, or the rule can be put to a decision model as a typed question.'
       ),
       judge: null,
     };
@@ -54,7 +60,7 @@ export async function judgeRule(enforcement: Enforcement, sealed: SealedEvidence
       outcome: 'open',
       verdict: abstain(
         `${rule.id}'s \`${rule.check?.kind}\` check found nothing, but the rule is \`enforcement: ${enforcement}\`: ` +
-          'the check covers part of it, and no model judge is seated for the rest.',
+          'the check covers part of it, and no model judge is seated for the rest.'
       ),
       judge: seat.ref,
     };

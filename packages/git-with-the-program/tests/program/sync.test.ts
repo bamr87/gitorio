@@ -6,7 +6,14 @@ import { parse as parseYaml } from 'yaml';
 
 import { decodeInvariantsFile, type Assertion } from '../../src/core/index.js';
 import { parseConstitution, type Constitution } from '../../src/program/constitution.js';
-import { applySync, charterSpan, derivedMark, planSync, scopeFromText, syncCharter } from '../../src/program/sync.js';
+import {
+  applySync,
+  charterSpan,
+  derivedMark,
+  planSync,
+  scopeFromText,
+  syncCharter,
+} from '../../src/program/sync.js';
 
 const PATH = 'docs/constitution.md';
 const TREE = ['src/core/a.ts', 'src/README.md', 'CHANGELOG.md'];
@@ -24,12 +31,17 @@ function load(yaml: string): readonly Assertion[] {
   if (!r.ok) throw new Error(JSON.stringify(r.error));
   return r.value;
 }
-function step(yaml: string, rules: readonly string[]): { yaml: string; kinds: Record<string, string> } {
+function step(
+  yaml: string,
+  rules: readonly string[]
+): { yaml: string; kinds: Record<string, string> } {
   const c = read(text(rules));
   const plan = planSync(c, load(yaml), TREE);
   const next = applySync(yaml, plan, PATH);
   if (!next.ok) throw new Error(next.error.message);
-  const kinds = Object.fromEntries(plan.entries.map((e) => [e.kind === 'added' ? e.id : e.assertion.id, e.kind]));
+  const kinds = Object.fromEntries(
+    plan.entries.map((e) => [e.kind === 'added' ? e.id : e.assertion.id, e.kind])
+  );
   return { yaml: next.value, kinds };
 }
 
@@ -57,7 +69,11 @@ describe('parseConstitution', () => {
   });
 
   it('joins a wrapped bullet, reduces links to words, and lifts the source note out', () => {
-    const c = read(text(['Every loop has a kill switch,\n  set in one place. _(amendment [0014](amendments/0014.md))_']));
+    const c = read(
+      text([
+        'Every loop has a kill switch,\n  set in one place. _(amendment [0014](amendments/0014.md))_',
+      ])
+    );
     expect(c.rules[0]).toMatchObject({
       statement: 'Every loop has a kill switch, set in one place.',
       sourceNote: 'amendment 0014',
@@ -65,7 +81,13 @@ describe('parseConstitution', () => {
   });
 
   it('ignores rules inside a comment or a code fence, and a rule stated twice', () => {
-    const c = read(text([CORE, `${GREEN}\n\n<!--\n- A commented-out rule.\n-->\n\n~~~\n- An example rule.\n~~~\n`, CORE]));
+    const c = read(
+      text([
+        CORE,
+        `${GREEN}\n\n<!--\n- A commented-out rule.\n-->\n\n~~~\n- An example rule.\n~~~\n`,
+        CORE,
+      ])
+    );
     expect(c.rules.map((r) => r.statement)).toEqual([CORE, GREEN]);
   });
 
@@ -78,10 +100,9 @@ describe('parseConstitution', () => {
 
 describe('scopeFromText', () => {
   it('scopes a rule to the tracked files and folders it names', () => {
-    expect(scopeFromText('Keep `src/core/` pure; see `src/README.md`, `npm test` and `gone/`.', TREE)).toEqual([
-      'src/core/**',
-      'src/README.md',
-    ]);
+    expect(
+      scopeFromText('Keep `src/core/` pure; see `src/README.md`, `npm test` and `gone/`.', TREE)
+    ).toEqual(['src/core/**', 'src/README.md']);
   });
 });
 
@@ -107,10 +128,17 @@ describe('planSync and applySync', () => {
   it('keeps the id, scope, weights and status a person set when a rule is reworded', () => {
     const tuned = first
       .replace('id: CAND-003', 'id: INV-003')
-      .replace('scope: ["**"]            # REVIEW: the rule names no path in this repository', 'scope: [".github/**"]')
+      .replace(
+        'scope: ["**"]            # REVIEW: the rule names no path in this repository',
+        'scope: [".github/**"]'
+      )
       .replace(/(id: INV-003[\s\S]*?precision: )0\.5([\s\S]*?status: )inferred/, '$10.9$2ratified');
     const r = step(tuned, [CORE, LOG, 'CI is green before anything merges into main.']);
-    expect(r.kinds).toEqual({ 'CAND-001': 'unchanged', 'CAND-002': 'unchanged', 'INV-003': 'reworded' });
+    expect(r.kinds).toEqual({
+      'CAND-001': 'unchanged',
+      'CAND-002': 'unchanged',
+      'INV-003': 'reworded',
+    });
     const a = load(r.yaml).find((x) => x.id === 'INV-003');
     expect(a).toMatchObject({
       statement: 'CI is green before anything merges into main.',
@@ -121,29 +149,50 @@ describe('planSync and applySync', () => {
   });
 
   it('retires a ratified assertion whose rule is gone, and drops one that was never law', () => {
-    const ratified = first.replace('id: CAND-002', 'id: INV-002').replace(/(id: INV-002[\s\S]*?status: )inferred/, '$1ratified');
+    const ratified = first
+      .replace('id: CAND-002', 'id: INV-002')
+      .replace(/(id: INV-002[\s\S]*?status: )inferred/, '$1ratified');
     const r = step(ratified, [GREEN]);
-    expect(r.kinds).toEqual({ 'INV-002': 'removed', 'CAND-001': 'removed', 'CAND-003': 'unchanged' });
-    expect(load(r.yaml).map((a) => [a.id, a.status])).toEqual([['INV-002', 'retired'], ['CAND-003', 'inferred']]);
+    expect(r.kinds).toEqual({
+      'INV-002': 'removed',
+      'CAND-001': 'removed',
+      'CAND-003': 'unchanged',
+    });
+    expect(load(r.yaml).map((a) => [a.id, a.status])).toEqual([
+      ['INV-002', 'retired'],
+      ['CAND-003', 'inferred'],
+    ]);
   });
 
   it('leaves an assertion written by hand exactly as it is, and numbers around it', () => {
     const r = step(MANUAL, [CORE]);
     expect(r.yaml.startsWith(MANUAL)).toBe(true);
-    expect(load(r.yaml).map((a) => [a.id, derivedMark(a) === null])).toEqual([['INV-001', true], ['CAND-002', false]]);
+    expect(load(r.yaml).map((a) => [a.id, derivedMark(a) === null])).toEqual([
+      ['INV-001', true],
+      ['CAND-002', false],
+    ]);
     expect(step(r.yaml, []).yaml.trimEnd()).toBe(MANUAL.trimEnd());
   });
 
   it('reports a rule the program retired but the constitution still has, and changes nothing', () => {
-    const retired = first.replace('id: CAND-001', 'id: INV-001').replace(/(id: INV-001[\s\S]*?status: )inferred/, '$1retired');
+    const retired = first
+      .replace('id: CAND-001', 'id: INV-001')
+      .replace(/(id: INV-001[\s\S]*?status: )inferred/, '$1retired');
     const r = step(retired, [CORE, LOG, GREEN]);
     expect(r.kinds['INV-001']).toBe('conflict');
     expect(r.yaml).toBe(retired);
   });
 
   it('refuses to edit an entry it cannot read back, rather than guess', () => {
-    const folded = first.replace(/statement: "CI is green[^\n]*/, 'statement: >-\n    CI is green before anything merges.');
-    const plan = planSync(read(text([CORE, LOG, 'CI is green before anything merges into main.'])), load(folded), TREE);
+    const folded = first.replace(
+      /statement: "CI is green[^\n]*/,
+      'statement: >-\n    CI is green before anything merges.'
+    );
+    const plan = planSync(
+      read(text([CORE, LOG, 'CI is green before anything merges into main.'])),
+      load(folded),
+      TREE
+    );
     const r = applySync(folded, plan, PATH);
     expect(!r.ok && r.error.message).toContain('edit it by hand');
   });

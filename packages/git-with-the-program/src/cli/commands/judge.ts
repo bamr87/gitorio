@@ -124,13 +124,21 @@ function loadProgram(repo: string): LoadResult {
   }
   const invariantsPath = join(programDir, 'invariants.yaml');
   if (!existsSync(invariantsPath)) {
-    return { ok: false, code: 2, message: `no ${displayPath(invariantsPath)} — nothing to judge against` };
+    return {
+      ok: false,
+      code: 2,
+      message: `no ${displayPath(invariantsPath)} — nothing to judge against`,
+    };
   }
   let raw: unknown;
   try {
     raw = parseYaml(readFileSync(invariantsPath, 'utf8'));
   } catch (e) {
-    return { ok: false, code: 1, message: `${displayPath(invariantsPath)} is not valid YAML: ${(e as Error).message}` };
+    return {
+      ok: false,
+      code: 1,
+      message: `${displayPath(invariantsPath)} is not valid YAML: ${(e as Error).message}`,
+    };
   }
   const decoded = decodeInvariantsFile(raw, '');
   if (!decoded.ok) {
@@ -148,10 +156,17 @@ function loadProgram(repo: string): LoadResult {
 }
 
 /** The bytes of `--diff` or `--answer`, from a file or stdin (`-`). */
-function readInput(flag: string, source: string): { ok: true; text: string } | { ok: false; code: number; message: string } {
+function readInput(
+  flag: string,
+  source: string
+): { ok: true; text: string } | { ok: false; code: number; message: string } {
   if (source === '-') {
     if (process.stdin.isTTY === true) {
-      return { ok: false, code: 2, message: `nothing on stdin — pipe it in, or pass ${flag} <file>` };
+      return {
+        ok: false,
+        code: 2,
+        message: `nothing on stdin — pipe it in, or pass ${flag} <file>`,
+      };
     }
     try {
       return { ok: true, text: readFileSync(0, 'utf8') };
@@ -166,7 +181,11 @@ function readInput(flag: string, source: string): { ok: true; text: string } | {
   try {
     return { ok: true, text: readFileSync(file, 'utf8') };
   } catch (e) {
-    return { ok: false, code: 1, message: `cannot read ${displayPath(file)}: ${(e as Error).message}` };
+    return {
+      ok: false,
+      code: 1,
+      message: `cannot read ${displayPath(file)}: ${(e as Error).message}`,
+    };
   }
 }
 
@@ -212,7 +231,7 @@ function assertionUsage(): string {
     '',
     'A rule is judged by its own `check` (ADR-0010). A rule with no check, or one its check covers',
     'only in part (`enforcement` hybrid or judgment), abstains and says so: never `aligned`.',
-    'What is left can be put to JEV, the hub\'s typed questions. gwtp makes no model call itself:',
+    "What is left can be put to JEV, the hub's typed questions. gwtp makes no model call itself:",
     '',
     '  gwtp judge INV-003 --diff x.diff --question | python3 -m tools.jev typed ask - > reply.json',
     '  gwtp judge INV-003 --diff x.diff --answer reply.json',
@@ -225,11 +244,11 @@ function assertionUsage(): string {
     '  --question           print the typed question for one assertion, and judge nothing',
     '  --answer <file|->    read a System One response to that question as advice',
     '  --repo <dir>         folder holding .program/ (default: cwd)',
-    '  --relative           the diff\'s paths already start at that folder (`git diff --relative`);',
+    "  --relative           the diff's paths already start at that folder (`git diff --relative`);",
     '                       by default they start at the top of the repository, as git writes them',
     `  --ring <ring>        context ring to assemble at: ${CONTEXT_RINGS.join(' | ')}`,
     '                       (default: hunk). Wider rings perceive the worktree through the',
-    '                       nexus (spec 05 §5) and grant `-`-free context hunks — spec 03 §3\'s',
+    "                       nexus (spec 05 §5) and grant `-`-free context hunks — spec 03 §3's",
     '                       "function bodies → file → nearest callers", made real. Context is',
     '                       read from the CURRENT worktree, which must be the tree the diff',
     '                       lands on (docs/spec/OPEN-QUESTIONS.md Q-67).',
@@ -254,7 +273,9 @@ function verdictJson(verdict: Verdict): Record<string, unknown> {
 /** Where `repo` sits in its git repository (`a/b/`), or `''` at the top or outside git. */
 async function repoPrefix(repo: string): Promise<string> {
   try {
-    const r = await createGitExec({ cwd: repo })(['rev-parse', '--show-prefix'], { allowFailure: true });
+    const r = await createGitExec({ cwd: repo })(['rev-parse', '--show-prefix'], {
+      allowFailure: true,
+    });
     return r.code === 0 ? r.stdout.replace(/\r?\n$/, '') : '';
   } catch {
     return ''; // no git here, so nothing can have put the program in a subfolder of a repository
@@ -279,7 +300,7 @@ async function judgeOne(
   assertion: Assertion,
   charter: string,
   change: ChangeSource,
-  ring: ContextRing,
+  ring: ContextRing
 ): Promise<Parsed<Judged>> {
   const req: AssembleRequest = {
     assertion: assertionView(assertion),
@@ -291,14 +312,27 @@ async function judgeOne(
   };
   const sealed = await assembleEvidence(req, sealEvidence);
   if (!sealed.ok) return sealed;
-  return ok({ assertion, sealed: sealed.value, ruling: await judgeRule(assertion.enforcement, sealed.value) });
+  return ok({
+    assertion,
+    sealed: sealed.value,
+    ruling: await judgeRule(assertion.enforcement, sealed.value),
+  });
 }
 
 function adviceJson(a: TypedAdvice): Record<string, unknown> {
-  return { mode: 'shadow', model: a.model, decision_id: a.decisionId, tokens: a.tokens, verdict: verdictJson(a.verdict) };
+  return {
+    mode: 'shadow',
+    model: a.model,
+    decision_id: a.decisionId,
+    tokens: a.tokens,
+    verdict: verdictJson(a.verdict),
+  };
 }
 
-function judgedJson({ assertion, sealed, ruling }: Judged, advice: TypedAdvice | null): Record<string, unknown> {
+function judgedJson(
+  { assertion, sealed, ruling }: Judged,
+  advice: TypedAdvice | null
+): Record<string, unknown> {
   return {
     assertion: {
       id: assertion.id,
@@ -319,7 +353,9 @@ function judgedJson({ assertion, sealed, ruling }: Judged, advice: TypedAdvice |
 }
 
 function printVerdict(label: string, verdict: Verdict): void {
-  out(`${label.padEnd(12)}${verdict.verdict}${isViolation(verdict) ? ` (${verdict.severity})` : ''}`);
+  out(
+    `${label.padEnd(12)}${verdict.verdict}${isViolation(verdict) ? ` (${verdict.severity})` : ''}`
+  );
   if (verdict.confidence !== undefined) out(`confidence  ${Number(verdict.confidence.toFixed(4))}`);
   if (isViolation(verdict)) {
     out(`evidence    ${verdict.evidence.map((c) => c.source).join(', ')}`);
@@ -328,7 +364,8 @@ function printVerdict(label: string, verdict: Verdict): void {
 }
 
 function printRationale(verdict: Verdict): void {
-  const rationale = isViolation(verdict) || verdict.verdict === 'abstain' ? verdict.rationale : undefined;
+  const rationale =
+    isViolation(verdict) || verdict.verdict === 'abstain' ? verdict.rationale : undefined;
   if (rationale === undefined || rationale.length === 0) return;
   out('');
   out('rationale');
@@ -341,14 +378,20 @@ function printAll(judged: readonly Judged[], hunks: number, outside: number): vo
   const kept = n((j) => j.ruling.verdict.verdict === 'aligned');
   const open = n((j) => j.ruling.outcome === 'open');
   const untouched = n((j) => j.ruling.outcome === 'untouched');
-  out(`${judged.length} rule(s), ${hunks} hunk(s): ${broken} broken, ${kept} kept, ${open} undecided, ${untouched} not touched`);
+  out(
+    `${judged.length} rule(s), ${hunks} hunk(s): ${broken} broken, ${kept} kept, ${open} undecided, ${untouched} not touched`
+  );
   if (outside > 0) out(`${outside} hunk(s) are outside the program's folder and were not judged`);
   for (const { assertion, ruling } of judged) {
     const v = ruling.verdict;
     if (ruling.outcome === 'untouched') continue;
     const word = isViolation(v) ? 'broken' : v.verdict === 'aligned' ? 'kept' : 'undecided';
-    const where = isViolation(v) ? `  ${v.severity}  ${v.evidence.map((c) => c.source).join(', ')}` : '';
-    out(`  ${word.padEnd(9)}  ${assertion.id}${assertion.status === 'ratified' ? '' : ` (${assertion.status})`}${where}`);
+    const where = isViolation(v)
+      ? `  ${v.severity}  ${v.evidence.map((c) => c.source).join(', ')}`
+      : '';
+    out(
+      `  ${word.padEnd(9)}  ${assertion.id}${assertion.status === 'ratified' ? '' : ` (${assertion.status})`}${where}`
+    );
     out(`             ${assertion.statement}`);
     if (v.verdict === 'abstain' && v.rationale !== undefined) out(`             ${v.rationale}`);
   }
@@ -357,7 +400,12 @@ function printAll(judged: readonly Judged[], hunks: number, outside: number): vo
 async function runJudgeAssertion(argv: readonly string[]): Promise<number> {
   let parsed;
   try {
-    parsed = parseArgs({ args: [...argv], options: ASSERTION_OPTIONS, allowPositionals: true, strict: true });
+    parsed = parseArgs({
+      args: [...argv],
+      options: ASSERTION_OPTIONS,
+      allowPositionals: true,
+      strict: true,
+    });
   } catch (e) {
     errOut(`gwtp judge: ${(e as Error).message}\n\n${assertionUsage()}`);
     return 2;
@@ -379,16 +427,20 @@ async function runJudgeAssertion(argv: readonly string[]): Promise<number> {
     errOut(
       `gwtp judge: one assertion per invocation (spec 03 §1); got ${positionals
         .map((p) => `\`${p}\``)
-        .join(', ')}`,
+        .join(', ')}`
     );
     return 2;
   }
   if (all && (positionals.length > 0 || values.question === true || values.answer !== undefined)) {
-    errOut('gwtp judge: --all takes no assertion id, --question or --answer: a typed question is about one rule');
+    errOut(
+      'gwtp judge: --all takes no assertion id, --question or --answer: a typed question is about one rule'
+    );
     return 2;
   }
   if (values.question === true && values.answer !== undefined) {
-    errOut('gwtp judge: --question prints the question and --answer reads its answer: use one at a time');
+    errOut(
+      'gwtp judge: --question prints the question and --answer reads its answer: use one at a time'
+    );
     return 2;
   }
 
@@ -419,13 +471,13 @@ async function runJudgeAssertion(argv: readonly string[]): Promise<number> {
   // A contested rule is muted while a person decides it, and an amended or retired one is history
   // (spec 01 §4.2). A proposed one is judged and labelled, so its effect is seen before it is law.
   const chosen = program.value.assertions.filter((a) =>
-    all ? a.status === 'ratified' || a.status === 'inferred' : String(a.id) === positionals[0],
+    all ? a.status === 'ratified' || a.status === 'inferred' : String(a.id) === positionals[0]
   );
   if (!all && chosen.length === 0) {
     const available = program.value.assertions.map((a) => a.id).join(', ');
     errOut(
       `gwtp judge: no assertion \`${positionals[0]}\` in ${displayPath(join(repo, '.program', 'invariants.yaml'))}` +
-        (available.length > 0 ? ` (available: ${available})` : ''),
+        (available.length > 0 ? ` (available: ${available})` : '')
     );
     return 2;
   }
@@ -451,7 +503,9 @@ async function runJudgeAssertion(argv: readonly string[]): Promise<number> {
   for (const a of chosen) {
     const j = await judgeOne(a, program.value.charter, change, ring);
     if (!j.ok) {
-      errOut(`gwtp judge: could not assemble evidence for ${a.id}: ${formatContractError(j.error)}`);
+      errOut(
+        `gwtp judge: could not assemble evidence for ${a.id}: ${formatContractError(j.error)}`
+      );
       return 1;
     }
     judged.push(j.value);
@@ -459,7 +513,14 @@ async function runJudgeAssertion(argv: readonly string[]): Promise<number> {
   const diff = { hunks: allHunks.length, outsideProgram: outside, ring };
 
   if (all) {
-    if (json) emitJson({ command: 'judge', repo, diff, rulings: judged.map((j) => judgedJson(j, null)), ok: true });
+    if (json)
+      emitJson({
+        command: 'judge',
+        repo,
+        diff,
+        rulings: judged.map((j) => judgedJson(j, null)),
+        ok: true,
+      });
     else printAll(judged, allHunks.length, outside);
     return 0;
   }
@@ -498,19 +559,29 @@ async function runJudgeAssertion(argv: readonly string[]): Promise<number> {
   }
 
   if (json) {
-    emitJson({ command: 'judge', repo, diff: { ...diff, scopedHunks: sealed.bundle.hunks.length }, ...judgedJson(one, advice), ok: true });
+    emitJson({
+      command: 'judge',
+      repo,
+      diff: { ...diff, scopedHunks: sealed.bundle.hunks.length },
+      ...judgedJson(one, advice),
+      ok: true,
+    });
     return 0;
   }
 
-  out(`assertion   ${assertion.id}  (class: ${assertion.class}, enforcement: ${assertion.enforcement}, status: ${assertion.status})`);
+  out(
+    `assertion   ${assertion.id}  (class: ${assertion.class}, enforcement: ${assertion.enforcement}, status: ${assertion.status})`
+  );
   out(`statement   ${assertion.statement}`);
   out(`scope       ${assertion.scope.join(', ')}`);
   out(`check       ${assertion.check?.kind ?? 'none'}`);
   out(
     `diff        ${allHunks.length} hunk(s) parsed, ${sealed.bundle.hunks.length} in scope (ring: ${ring})` +
-      (outside > 0 ? `, ${outside} outside the program's folder` : ''),
+      (outside > 0 ? `, ${outside} outside the program's folder` : '')
   );
-  out(`judge       ${ruling.judge === null ? '(none sat)' : `${ruling.judge.kind}:${ruling.judge.id}`}`);
+  out(
+    `judge       ${ruling.judge === null ? '(none sat)' : `${ruling.judge.kind}:${ruling.judge.id}`}`
+  );
   out('');
   printVerdict('verdict', ruling.verdict);
   printRationale(ruling.verdict);
@@ -519,8 +590,10 @@ async function runJudgeAssertion(argv: readonly string[]): Promise<number> {
     printVerdict('advice', advice.verdict);
     out(
       `from        ${advice.model}` +
-        (advice.tokens === null ? '' : `, ${advice.tokens.input} tokens in and ${advice.tokens.output} out`) +
-        (advice.decisionId === null ? '' : `, JEV decision ${advice.decisionId}`),
+        (advice.tokens === null
+          ? ''
+          : `, ${advice.tokens.input} tokens in and ${advice.tokens.output} out`) +
+        (advice.decisionId === null ? '' : `, JEV decision ${advice.decisionId}`)
     );
     out('            Advice only: the verdict above stands, and nothing acts on this.');
   }
@@ -564,15 +637,24 @@ interface SeatedJudgeInfo {
   readonly model: string;
 }
 
-function loadSeatedJudges(repo: string): { judges: readonly SeatedJudgeInfo[]; note: string | null } {
+function loadSeatedJudges(repo: string): {
+  judges: readonly SeatedJudgeInfo[];
+  note: string | null;
+} {
   const manifestPath = join(repo, '.program', 'manifest.yaml');
   if (!existsSync(manifestPath)) return { judges: [], note: 'no .program/manifest.yaml' };
   try {
     const decoded = decodeManifest(parseYaml(readFileSync(manifestPath, 'utf8')), '');
     if (!decoded.ok) {
-      return { judges: [], note: `manifest.yaml did not decode: ${decoded.error.map(formatContractError).join('; ')}` };
+      return {
+        judges: [],
+        note: `manifest.yaml did not decode: ${decoded.error.map(formatContractError).join('; ')}`,
+      };
     }
-    return { judges: decoded.value.judges.map((j) => ({ id: String(j.id), model: j.model })), note: null };
+    return {
+      judges: decoded.value.judges.map((j) => ({ id: String(j.id), model: j.model })),
+      note: null,
+    };
   } catch (e) {
     return { judges: [], note: `manifest.yaml unreadable: ${(e as Error).message}` };
   }
@@ -606,7 +688,9 @@ async function runBarExam(argv: readonly string[]): Promise<number> {
   }
   const precedentsPath = join(programDir, 'precedents.yaml');
   if (!existsSync(precedentsPath)) {
-    errOut(`gwtp judge bar-exam: no ${displayPath(precedentsPath)} — the bar-exam corpus is spec 01 §2 case law`);
+    errOut(
+      `gwtp judge bar-exam: no ${displayPath(precedentsPath)} — the bar-exam corpus is spec 01 §2 case law`
+    );
     return 2;
   }
 
@@ -614,14 +698,16 @@ async function runBarExam(argv: readonly string[]): Promise<number> {
   try {
     raw = parseYaml(readFileSync(precedentsPath, 'utf8'));
   } catch (e) {
-    errOut(`gwtp judge bar-exam: ${displayPath(precedentsPath)} is not valid YAML: ${(e as Error).message}`);
+    errOut(
+      `gwtp judge bar-exam: ${displayPath(precedentsPath)} is not valid YAML: ${(e as Error).message}`
+    );
     return 1;
   }
   const decoded = decodePrecedentsFile(raw, '');
   if (!decoded.ok) {
     errOut(
       `gwtp judge bar-exam: ${displayPath(precedentsPath)} did not decode:\n` +
-        decoded.error.map((e) => `  ${formatContractError(e)}`).join('\n'),
+        decoded.error.map((e) => `  ${formatContractError(e)}`).join('\n')
     );
     return 1;
   }
@@ -668,11 +754,13 @@ async function runBarExam(argv: readonly string[]): Promise<number> {
   out(`bar-exam corpus   ${displayPath(precedentsPath)}`);
   out(
     `settled cases     ${corpus.length}` +
-      (corpus.length === 0 ? '' : ` (killed ${killed}, affirmed ${affirmed}, coincidence ${coincidence})`),
+      (corpus.length === 0
+        ? ''
+        : ` (killed ${killed}, affirmed ${affirmed}, coincidence ${coincidence})`)
   );
   out(
     `seated judges     ${seating.judges.length === 0 ? 'none' : seating.judges.map((j) => `${j.id} (${j.model})`).join(', ')}` +
-      (seating.note === null ? '' : ` — ${seating.note}`),
+      (seating.note === null ? '' : ` — ${seating.note}`)
   );
   out('');
   if (vacuousPass) {
@@ -680,7 +768,7 @@ async function runBarExam(argv: readonly string[]): Promise<number> {
     out(
       '      No settled ruling exists to contradict, so any candidate trivially matches. Seating a ' +
         'judge still requires a NON-EMPTY corpus (spec 03 §6): a run that examined nothing has not ' +
-        'passed, it has failed to look. .program/precedents.yaml accrues case law as disputes settle.',
+        'passed, it has failed to look. .program/precedents.yaml accrues case law as disputes settle.'
     );
   } else {
     out(`${corpus.length} settled case(s) form the bar-exam corpus.`);
@@ -688,7 +776,7 @@ async function runBarExam(argv: readonly string[]): Promise<number> {
       'Replaying them against a candidate judge requires per-case sealed evidence and the ruling ' +
         'each was settled at — a Precedent record carries neither a Verdict nor a severity (spec 03 ' +
         '§6). Seating a passing judge is a ratified PR that adds it to .program/manifest.yaml ' +
-        '(INV-001); src/judge/bar_exam.ts runBarExam/proposeSeating produce that gated proposal.',
+        '(INV-001); src/judge/bar_exam.ts runBarExam/proposeSeating produce that gated proposal.'
     );
   }
   return 0;
@@ -708,7 +796,7 @@ function usage(): string {
     '  gwtp judge bar-exam [--repo <dir>] [--json]',
     '',
     'Forms:',
-    '  <assertion-id> --diff …   judge a unified diff against ONE rule, with the rule\'s own check',
+    "  <assertion-id> --diff …   judge a unified diff against ONE rule, with the rule's own check",
     '                            (ADR-0010). What a check cannot settle abstains; --question prints it',
     '                            as a typed question for JEV and --answer reads the reply as advice.',
     '  --all --diff …            the same for every rule in the program.',
@@ -719,7 +807,7 @@ function usage(): string {
     'ratified-PR act (spec 03 §6). This command reads .program/ and a diff and writes nothing',
     '(INV-001/INV-002).',
     '',
-    'Run `gwtp judge <form> --help` for a form\'s own options.',
+    "Run `gwtp judge <form> --help` for a form's own options.",
     '',
     'Exit codes: 0 success · 1 processing error · 2 usage error.',
     '',

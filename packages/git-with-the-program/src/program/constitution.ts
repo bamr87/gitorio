@@ -87,7 +87,11 @@ export function parseConstitution(markdown: string, path: string): Parsed<Consti
     const heading = HEADING.exec(line);
     if (heading !== null) {
       const title = (heading[1] as string).toLowerCase();
-      section = /^missions?\b/.test(title) ? 'mission' : /^invariants\b/.test(title) ? 'invariants' : null;
+      section = /^missions?\b/.test(title)
+        ? 'mission'
+        : /^invariants\b/.test(title)
+          ? 'invariants'
+          : null;
       if (section === 'invariants') sawInvariants = true;
       open = false;
       return;
@@ -111,7 +115,7 @@ export function parseConstitution(markdown: string, path: string): Parsed<Consti
     return fail(
       'missing-field',
       `${path} has no "Invariants" section, so there is nothing to derive. Add one that lists each rule as a bullet`,
-      path,
+      path
     );
   }
 
@@ -122,12 +126,21 @@ export function parseConstitution(markdown: string, path: string): Parsed<Consti
     const note = SOURCE_NOTE.exec(text);
     const statement = (note === null ? text : text.slice(0, note.index)).trim();
     if (statement.length < MIN_STATEMENT) {
-      return fail('wrong-type', `the rule on line ${b.line} of ${path} is too short to be one: ${JSON.stringify(statement)}`, path);
+      return fail(
+        'wrong-type',
+        `the rule on line ${b.line} of ${path} is too short to be one: ${JSON.stringify(statement)}`,
+        path
+      );
     }
     const mark = markFor(statement);
     if (seen.has(mark)) continue; // the same rule twice is one rule
     seen.add(mark);
-    rules.push({ statement, sourceNote: note === null ? null : (note[1] as string).trim(), line: b.line, mark });
+    rules.push({
+      statement,
+      sourceNote: note === null ? null : (note[1] as string).trim(),
+      line: b.line,
+      mark,
+    });
   }
 
   const missionText = mission.join('\n').trim();

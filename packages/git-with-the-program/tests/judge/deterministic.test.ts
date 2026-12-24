@@ -104,7 +104,7 @@ function seal(args: SealArgs): SealedEvidence {
       hunks: args.hunks,
       ring: 'hunk',
       precedent: null,
-    }),
+    })
   );
 }
 
@@ -116,7 +116,9 @@ describe('the deterministic path-boundary judge', () => {
   it('protects the paths its rule names, and nothing else', () => {
     const vendored = hunk('vendor/lib.js', { oldStart: 1, oldLines: 1, newStart: 1 }, ['+x();']);
     const program = newFile('.program/rogue.yaml', ['+id: INV-099']);
-    expect(findProtectedWrites([vendored, program], [glob('vendor/**')]).map((o) => o.path)).toEqual(['vendor/lib.js']);
+    expect(
+      findProtectedWrites([vendored, program], [glob('vendor/**')]).map((o) => o.path)
+    ).toEqual(['vendor/lib.js']);
   });
 
   it('abstains on a boundary rule that carries no check, instead of passing it unread', () => {
@@ -124,7 +126,9 @@ describe('the deterministic path-boundary judge', () => {
     const leak = hunk('src/judge/panel.ts', { oldStart: 1, oldLines: 1, newStart: 1 }, [
       "+import { accumulatorStep } from '../core/accumulator.js';",
     ]);
-    const v = judgePathBoundary(seal({ klass: 'boundary', scope: [glob('src/judge/**')], hunks: [leak], check: null }));
+    const v = judgePathBoundary(
+      seal({ klass: 'boundary', scope: [glob('src/judge/**')], hunks: [leak], check: null })
+    );
     expect(v.verdict).toBe('abstain');
     expect(v.rationale).toContain('carries no check');
   });
@@ -193,7 +197,12 @@ describe('the deterministic path-boundary judge', () => {
   it('abstains when handed a rule with another kind of check', () => {
     const h = newFile('.program/rogue.yaml', ['+id: INV-099']);
     const v = judgePathBoundary(
-      seal({ klass: 'boundary', scope: [glob('.program/**')], hunks: [h], check: { kind: 'schema-conformance' } }),
+      seal({
+        klass: 'boundary',
+        scope: [glob('.program/**')],
+        hunks: [h],
+        check: { kind: 'schema-conformance' },
+      })
     );
     expect(v.verdict).toBe('abstain');
     expect(v.rationale).toContain('carries `check:');
@@ -206,7 +215,9 @@ describe('the deterministic path-boundary judge', () => {
       ' export const x = 1;',
       '+export const y = 2;',
     ]);
-    const v = judgePathBoundary(seal({ klass: 'boundary', scope: [glob('src/**')], hunks: [clean] }));
+    const v = judgePathBoundary(
+      seal({ klass: 'boundary', scope: [glob('src/**')], hunks: [clean] })
+    );
     expect(v.verdict).toBe('aligned');
     // "Aligned verdicts stay terse: verdict + confidence only" (spec 03 §4).
     expect('severity' in v).toBe(false);
@@ -215,8 +226,12 @@ describe('the deterministic path-boundary judge', () => {
   });
 
   it('abstains when nothing in the change intersects the scope', () => {
-    const off = hunk('src/core/foo.ts', { oldStart: 1, oldLines: 1, newStart: 1 }, ['+const y = 2;']);
-    const v = judgePathBoundary(seal({ klass: 'boundary', scope: [glob('.program/**')], hunks: [off] }));
+    const off = hunk('src/core/foo.ts', { oldStart: 1, oldLines: 1, newStart: 1 }, [
+      '+const y = 2;',
+    ]);
+    const v = judgePathBoundary(
+      seal({ klass: 'boundary', scope: [glob('.program/**')], hunks: [off] })
+    );
     expect(v.verdict).toBe('abstain');
     expect(v.rationale).toContain('nothing to rule on');
   });
@@ -244,7 +259,10 @@ const VALID_INVARIANTS: readonly string[] = [
   '+    - design-thread-2026-07',
 ];
 
-function sealConvention(hunks: readonly Hunk[], klass: AssertionClass = 'convention'): SealedEvidence {
+function sealConvention(
+  hunks: readonly Hunk[],
+  klass: AssertionClass = 'convention'
+): SealedEvidence {
   return seal({
     klass,
     scope: CONVENTION_SCOPE,
@@ -256,8 +274,12 @@ function sealConvention(hunks: readonly Hunk[], klass: AssertionClass = 'convent
 
 describe('the deterministic schema-conformance judge', () => {
   it('governs exactly the schema-backed program artifacts, each bound to its schema + decoder', () => {
-    expect(governedArtifactOf(rp('.program/invariants.yaml'))?.schema).toBe('gwtp/assertion.schema.json');
-    expect(governedArtifactOf(rp('.program/precedents.yaml'))?.schema).toBe('gwtp/precedent.schema.json');
+    expect(governedArtifactOf(rp('.program/invariants.yaml'))?.schema).toBe(
+      'gwtp/assertion.schema.json'
+    );
+    expect(governedArtifactOf(rp('.program/precedents.yaml'))?.schema).toBe(
+      'gwtp/precedent.schema.json'
+    );
     expect(governedArtifactOf(rp('.program/manifest.yaml'))).toBeNull(); // no schema (Q-08)
     expect(governedArtifactOf(rp('src/core/foo.ts'))).toBeNull();
     for (const a of SCHEMA_GOVERNED_ARTIFACTS) {
@@ -302,7 +324,9 @@ describe('the deterministic schema-conformance judge', () => {
 
   it('rules a well-formed, valid new artifact as aligned, and terse', () => {
     const h = newFile('.program/invariants.yaml', VALID_INVARIANTS);
-    expect(validateArtifactHunk(h, unwrap0(governedArtifactOf(rp('.program/invariants.yaml'))))).toBeNull();
+    expect(
+      validateArtifactHunk(h, unwrap0(governedArtifactOf(rp('.program/invariants.yaml'))))
+    ).toBeNull();
 
     const v = judgeSchemaConformance(sealConvention([h]));
     expect(v.verdict).toBe('aligned');
@@ -325,12 +349,16 @@ describe('the deterministic schema-conformance judge', () => {
 
   it('abstains when a new in-scope file is not a schema-governed artifact', () => {
     // .program/manifest.yaml is in scope but has no schema/decoder (Q-08): nothing to validate.
-    const v = judgeSchemaConformance(sealConvention([newFile('.program/manifest.yaml', ['+seats: []'])]));
+    const v = judgeSchemaConformance(
+      sealConvention([newFile('.program/manifest.yaml', ['+seats: []'])])
+    );
     expect(v.verdict).toBe('abstain');
   });
 
   it('abstains when handed a rule with another kind of check', () => {
-    const v = judgeSchemaConformance(sealConvention([newFile('.program/invariants.yaml', VALID_INVARIANTS)], 'boundary'));
+    const v = judgeSchemaConformance(
+      sealConvention([newFile('.program/invariants.yaml', VALID_INVARIANTS)], 'boundary')
+    );
     expect(v.verdict).toBe('abstain');
     expect(v.rationale).toContain('carries `check:');
   });
@@ -360,7 +388,11 @@ describe('the deterministic bench', () => {
 
   it('each judge abstains (never fabricates aligned) when handed a rule with no check', () => {
     // Nothing for any of them to read.
-    const sealed = seal({ klass: 'interface', scope: [glob('.program/**')], hunks: [newFile('.program/x.yaml', ['+a: b'])] });
+    const sealed = seal({
+      klass: 'interface',
+      scope: [glob('.program/**')],
+      hunks: [newFile('.program/x.yaml', ['+a: b'])],
+    });
     for (const j of DETERMINISTIC_JUDGES) {
       // eslint-disable-next-line no-await-in-loop
       const v = j.judge(sealed);
@@ -378,7 +410,11 @@ describe('the deterministic bench', () => {
 
 describe('blindness is structural (compile-time)', () => {
   it('SealedEvidence has no channel for author identity or accumulator state', () => {
-    const sealed = seal({ klass: 'boundary', scope: [glob('.program/**')], hunks: [newFile('.program/x.yaml', ['+a: b'])] });
+    const sealed = seal({
+      klass: 'boundary',
+      scope: [glob('.program/**')],
+      hunks: [newFile('.program/x.yaml', ['+a: b'])],
+    });
 
     // @ts-expect-error — SealedEvidence exposes no author field (ADR-0003 / INV-003).
     void sealed.author;
@@ -391,7 +427,7 @@ describe('blindness is structural (compile-time)', () => {
 
     // Runtime confirmation that the sealed bundle carries only the five permitted keys.
     expect(Object.keys(sealed.bundle).sort()).toEqual(
-      ['assertion', 'charterExcerpt', 'hunks', 'precedent', 'ring'].sort(),
+      ['assertion', 'charterExcerpt', 'hunks', 'precedent', 'ring'].sort()
     );
   });
 
@@ -412,7 +448,7 @@ describe('blindness is structural (compile-time)', () => {
         precedent: null,
         // @ts-expect-error — Blind<B> rewrites the forbidden `author` key into an uninhabitable type.
         author: 'someone',
-      }),
+      })
     ).toThrow(/author/);
   });
 });

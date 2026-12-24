@@ -187,7 +187,7 @@ export const FORGE_MODULE_PATTERNS: readonly ForgeModulePattern[] = [
     match: 'exact',
     value: 'github',
     why:
-      'The legacy `github` npm client (Octokit\'s predecessor). Matched EXACTLY, so ' +
+      "The legacy `github` npm client (Octokit's predecessor). Matched EXACTLY, so " +
       '`github-slugger` and `github-flavored-markdown` — neither of which talks to a forge — ' +
       'are not swept up.',
   },
@@ -223,7 +223,7 @@ export const FORGE_MODULE_PATTERNS: readonly ForgeModulePattern[] = [
     match: 'relative-segment',
     value: 'adapters',
     why:
-      "INV-005's SECOND clause: \"GitHub access lives in adapters/\". A relative import out of " +
+      'INV-005\'s SECOND clause: "GitHub access lives in adapters/". A relative import out of ' +
       'the engine and into the adapter directory is a forge dependency by definition, whatever ' +
       'the adapter happens to be called — and it is the shape the breach usually takes in ' +
       'practice, because the SDK is already wrapped by then. src/core/delivery.ts states the ' +
@@ -274,7 +274,14 @@ const bare = (name: string): string => name.replace(/^node:/, '');
 function importedPaths(from: RepoPath, specifier: string): readonly RepoPath[] {
   const target = posix.join(posix.dirname(from), specifier.replace(/[?#].*$/, ''));
   const stem = target.replace(/\.(m|c)?[jt]sx?$/, '');
-  return [target, `${stem}.ts`, `${stem}.tsx`, `${stem}.js`, `${stem}/index.ts`, `${stem}/index.js`].flatMap((p) => {
+  return [
+    target,
+    `${stem}.ts`,
+    `${stem}.tsx`,
+    `${stem}.js`,
+    `${stem}/index.ts`,
+    `${stem}/index.js`,
+  ].flatMap((p) => {
     const parsed = parseRepoPath(p);
     return parsed.ok ? [parsed.value] : [];
   });
@@ -284,25 +291,36 @@ function importedPaths(from: RepoPath, specifier: string): readonly RepoPath[] {
 export function forbiddenBy(
   check: ForbiddenImportsCheck,
   from: RepoPath,
-  specifier: string,
+  specifier: string
 ): ForbiddenImport | null {
   const relative = /^\.{1,2}(\/|$)/.test(specifier);
   if (relative) {
     const paths = check.paths ?? [];
     const hit = paths.find((g) => importedPaths(from, specifier).some((p) => matchesScope([g], p)));
-    if (hit !== undefined) return { id: hit, family: 'path', why: `The rule forbids importing \`${hit}\` here.` };
+    if (hit !== undefined)
+      return { id: hit, family: 'path', why: `The rule forbids importing \`${hit}\` here.` };
   } else {
     const name = bare(normalizeImportSpecifier(specifier));
     const hit = check.modules?.find((m) => name === bare(m) || name.startsWith(`${bare(m)}/`));
-    if (hit !== undefined) return { id: hit, family: 'module', why: `The rule forbids importing \`${hit}\` here.` };
+    if (hit !== undefined)
+      return { id: hit, family: 'module', why: `The rule forbids importing \`${hit}\` here.` };
   }
   if (check.sets?.includes('forge') === true) {
     const forge = forgeModuleOf(specifier);
     if (forge !== null) return forge;
   }
   // `@/x`, `~/x` and `#x` are how a repository names its own files, not packages.
-  if (check.sets?.includes('third-party') === true && !relative && !/^(\/|@\/|~|#)/.test(specifier) && !isBuiltin(specifier)) {
-    return { id: 'third-party', family: 'third-party', why: 'The rule allows only the standard library here.' };
+  if (
+    check.sets?.includes('third-party') === true &&
+    !relative &&
+    !/^(\/|@\/|~|#)/.test(specifier) &&
+    !isBuiltin(specifier)
+  ) {
+    return {
+      id: 'third-party',
+      family: 'third-party',
+      why: 'The rule allows only the standard library here.',
+    };
   }
   return null;
 }
@@ -459,7 +477,7 @@ export function findForgeImports(hunks: readonly Hunk[]): readonly ImportOffence
  */
 export function findForbiddenImports(
   hunks: readonly Hunk[],
-  check: ForbiddenImportsCheck,
+  check: ForbiddenImportsCheck
 ): readonly ImportOffence[] {
   const offences: ImportOffence[] = [];
 
@@ -499,7 +517,7 @@ export function findForbiddenImports(
   }
 
   return offences.sort(
-    (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line,
+    (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line
   );
 }
 
@@ -552,7 +570,7 @@ function alignment(assertion: AccumulatorKey): AlignedVerdict {
 export function renderImportRationale(
   view: AssertionView,
   offences: NonEmptyReadonlyArray<ImportOffence>,
-  severity: SeverityOrdinal,
+  severity: SeverityOrdinal
 ): string {
   const isForge = (o: ImportOffence): boolean => FORGE_MODULE_PATTERNS.some((p) => p === o.pattern);
   const lines: string[] = [
@@ -567,7 +585,7 @@ export function renderImportRationale(
     lines.push(
       `- ${offenceLabel(o.path, o.line)} — ${o.form} import of ` +
         `\`${o.specifier}\` (${o.pattern.family}, rule \`${o.pattern.id}\`) → \`${o.severity}\`` +
-        `\n    ${o.source}\n    ${o.pattern.why}`,
+        `\n    ${o.source}\n    ${o.pattern.why}`
     );
   }
   if (!offences.some(isForge)) return lines.join('\n');
@@ -576,7 +594,7 @@ export function renderImportRationale(
     'Remedy: declare a PORT in the engine and put the forge call behind it in `adapters/`. ' +
       '`src/core/delivery.ts` is the worked example — `DeliveryPort` has one method and no ' +
       'accessor through which a repository slug, an API token or an issue number could reach ' +
-      'the engine, and both a REST adapter and a bare-repo file sink satisfy it.',
+      'the engine, and both a REST adapter and a bare-repo file sink satisfy it.'
   );
   return lines.join('\n');
 }
@@ -615,18 +633,26 @@ export function judgeImportBoundary(sealed: SealedEvidence): Verdict {
       `no hunk in this change intersects ${view.id}'s scope (${view.scope.join(', ')}), so ` +
         'there is nothing to rule on. An `aligned` here would be a compliance the ledger ' +
         'counts and ships as evidence quality (spec 02 §4) on the strength of having looked ' +
-        'at nothing (docs/spec/OPEN-QUESTIONS.md Q-59).',
+        'at nothing (docs/spec/OPEN-QUESTIONS.md Q-59).'
     );
   }
 
   const offences = findForbiddenImports(hunks, view.check);
   if (!isNonEmpty(offences)) {
-    const unread = [...new Set(hunks.map((h) => h.path).filter((p) => !SOURCE.test(p) && !INERT.test(p)))];
+    const unread = [
+      ...new Set(hunks.map((h) => h.path).filter((p) => !SOURCE.test(p) && !INERT.test(p))),
+    ];
     if (unread.length > 0) {
-      return abstention(key, `this check reads JavaScript and TypeScript imports only, so it cannot say what ${unread.join(', ')} imports.`);
+      return abstention(
+        key,
+        `this check reads JavaScript and TypeScript imports only, so it cannot say what ${unread.join(', ')} imports.`
+      );
     }
     if (!hunks.some((h) => SOURCE.test(h.path))) {
-      return abstention(key, `no source file in ${view.id}'s scope changed, so there are no imports to rule on.`);
+      return abstention(
+        key,
+        `no source file in ${view.id}'s scope changed, so there are no imports to rule on.`
+      );
     }
     return alignment(key);
   }
@@ -657,7 +683,7 @@ export function judgeImportBoundary(sealed: SealedEvidence): Verdict {
       key,
       `a forbidden import was found in ${view.id}'s scope, but on a hunk whose line ` +
         'numbering the citation contract cannot express (a 1-based span). A violation without a ' +
-        'citable span is honest insufficiency, not a pass (INV-004, spec 03 §4).',
+        'citable span is honest insufficiency, not a pass (INV-004, spec 03 §4).'
     );
   }
 

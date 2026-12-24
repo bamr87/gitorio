@@ -64,6 +64,7 @@ Seven components, six specs, one loop:
 | Vision | [docs/vision.md](docs/vision.md) | Why bidirectionality is the point, and the predictive-processing frame behind the design |
 
 ## Project structure
+
 ```
 .program/          This repo's OWN program (dogfood, status: inferred — ratify it first)
 docs/vision.md     Conceptual foundation

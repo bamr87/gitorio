@@ -2,7 +2,15 @@
 // repository and with the patch applied by real git, because "a person can apply it" is the claim.
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,13 +24,25 @@ let stdout: string;
 let stderr: string;
 
 const git = (args: readonly string[], input?: string): string =>
-  execFileSync('git', ['-c', 'user.name=Amr', '-c', 'user.email=amr@example.com', '-c', 'commit.gpgSign=false', ...args], {
-    cwd: repo,
-    encoding: 'utf8',
-    input: input ?? '',
-    stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
-  });
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=Amr',
+      '-c',
+      'user.email=amr@example.com',
+      '-c',
+      'commit.gpgSign=false',
+      ...args,
+    ],
+    {
+      cwd: repo,
+      encoding: 'utf8',
+      input: input ?? '',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+    }
+  );
 
 async function program(...args: string[]): Promise<{ code: number; out: string; err: string }> {
   stdout = '';
@@ -32,7 +52,10 @@ async function program(...args: string[]): Promise<{ code: number; out: string; 
 }
 
 const constitution = (rules: readonly string[]): void =>
-  writeFileSync(join(repo, 'docs', 'constitution.md'), `## 1. Missions\n\nBe small.\n\n## 2. Invariants\n\n${rules.map((r) => `- ${r}`).join('\n')}\n`);
+  writeFileSync(
+    join(repo, 'docs', 'constitution.md'),
+    `## 1. Missions\n\nBe small.\n\n## 2. Invariants\n\n${rules.map((r) => `- ${r}`).join('\n')}\n`
+  );
 
 const store = (name: string): string => join(repo, '.program', name);
 
@@ -63,7 +86,8 @@ describe('gwtp program', () => {
     expect(await validate(['--root', repo])).toBe(0);
     expect((await program('sync', '--check')).code).toBe(0);
 
-    const byHand = '- id: INV-050\n  statement: Prices are stored in cents\n  class: behavior\n  scope: ["src/**"]\n  enforcement: judgment\n  precision: 0.9\n  budget: 1.0\n  half_life: 90d\n  status: ratified\n  provenance: [issue#7]\n';
+    const byHand =
+      '- id: INV-050\n  statement: Prices are stored in cents\n  class: behavior\n  scope: ["src/**"]\n  enforcement: judgment\n  precision: 0.9\n  budget: 1.0\n  half_life: 90d\n  status: ratified\n  provenance: [issue#7]\n';
     appendFileSync(store('invariants.yaml'), byHand);
     expect((await program('sync', '--check')).code).toBe(0); // a manual rule is not drift
 
@@ -79,7 +103,9 @@ describe('gwtp program', () => {
     expect(await validate(['--root', repo])).toBe(0);
     expect(readFileSync(store('invariants.yaml'), 'utf8')).toContain(byHand);
 
-    const shown = JSON.parse((await program('show', '--json')).out) as { assertions: { id: string; source: string }[] };
+    const shown = JSON.parse((await program('show', '--json')).out) as {
+      assertions: { id: string; source: string }[];
+    };
     expect(shown.assertions.map((a) => [a.id, a.source])).toEqual([
       ['CAND-001', 'constitution'],
       ['INV-050', 'manual'],
@@ -99,7 +125,9 @@ describe('gwtp program', () => {
 
   it('fails with a reason: no constitution, no program, an existing program', async () => {
     expect((await program('sync')).err).toContain('Start with `gwtp program init`');
-    expect((await program('init', '--constitution', 'nope.md')).err).toContain('no constitution at');
+    expect((await program('init', '--constitution', 'nope.md')).err).toContain(
+      'no constitution at'
+    );
     git(['apply'], (await program('init')).out);
     expect((await program('init')).err).toContain('already exists');
   });

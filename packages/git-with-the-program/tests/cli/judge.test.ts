@@ -14,10 +14,26 @@ const rule = (id: string, statement: string, extra: string): string =>
   `- id: ${id}\n  statement: ${JSON.stringify(statement)}\n  class: convention\n  scope: ["src/core/**"]\n  precision: 0.5\n  budget: 3.0\n  half_life: 90d\n  provenance: [charter]\n${extra}`;
 
 const PROGRAM = [
-  rule('INV-001', 'The core must not import `vscode`', '  enforcement: deterministic\n  status: ratified\n  check: { kind: forbidden-imports, modules: [vscode] }\n'),
-  rule('INV-002', 'The core must not touch the network', '  enforcement: deterministic\n  status: ratified\n  check: { kind: forbidden-imports, modules: [net, http] }\n'),
-  rule('CAND-003', 'Commands stay thin; logic belongs below them', '  enforcement: judgment\n  status: inferred\n'),
-  rule('INV-004', 'A rule a person is arguing about', '  enforcement: judgment\n  status: contested\n'),
+  rule(
+    'INV-001',
+    'The core must not import `vscode`',
+    '  enforcement: deterministic\n  status: ratified\n  check: { kind: forbidden-imports, modules: [vscode] }\n'
+  ),
+  rule(
+    'INV-002',
+    'The core must not touch the network',
+    '  enforcement: deterministic\n  status: ratified\n  check: { kind: forbidden-imports, modules: [net, http] }\n'
+  ),
+  rule(
+    'CAND-003',
+    'Commands stay thin; logic belongs below them',
+    '  enforcement: judgment\n  status: inferred\n'
+  ),
+  rule(
+    'INV-004',
+    'A rule a person is arguing about',
+    '  enforcement: judgment\n  status: contested\n'
+  ),
 ].join('');
 
 let dir: string;
@@ -69,30 +85,46 @@ describe('a typed question for JEV', () => {
     write('.program/invariants.yaml', PROGRAM);
     const diff = write('x.diff', breach('src/core/a.ts'));
     expect(await run(['CAND-003', '--diff', diff, '--repo', dir, '--question']), stderr).toBe(0);
-    const request = JSON.parse(stdout) as { questions: Record<string, { type: string; criteria: object }> };
+    const request = JSON.parse(stdout) as {
+      questions: Record<string, { type: string; criteria: object }>;
+    };
     const pick: Record<string, string> = { verdict: 'drift', where: 'h1' };
     const answers = Object.fromEntries(
       Object.entries(request.questions).map(([name, q]) => {
-        const p = (chosen: string, all: readonly string[]) => Object.fromEntries(all.map((o) => [o, o === chosen ? 1 : 0]));
-        if (q.type === 'score') return [name, { type: 'score', score: 2, probabilities: p('2', ['0', '1', '2', '3']) }];
+        const p = (chosen: string, all: readonly string[]) =>
+          Object.fromEntries(all.map((o) => [o, o === chosen ? 1 : 0]));
+        if (q.type === 'score')
+          return [name, { type: 'score', score: 2, probabilities: p('2', ['0', '1', '2', '3']) }];
         const chosen = pick[name.split('_')[1] as string] as string;
-        return [name, { type: 'choice', choice: chosen, probabilities: p(chosen, Object.keys(q.criteria)) }];
-      }),
+        return [
+          name,
+          { type: 'choice', choice: chosen, probabilities: p(chosen, Object.keys(q.criteria)) },
+        ];
+      })
     );
     const reply = write('reply.json', JSON.stringify({ model: 'fixture', answers }));
 
     stdout = '';
-    expect(await run(['CAND-003', '--diff', diff, '--repo', dir, '--answer', reply]), stderr).toBe(0);
+    expect(await run(['CAND-003', '--diff', diff, '--repo', dir, '--answer', reply]), stderr).toBe(
+      0
+    );
     expect(stdout).toMatch(/verdict\s+abstain/);
     expect(stdout).toMatch(/advice\s+drift \(breach\)/);
     expect(stdout).toContain('nothing acts on this');
 
     stdout = '';
-    expect(await run(['CAND-003', '--diff', diff, '--repo', dir, '--answer', reply, '--json'])).toBe(0);
+    expect(
+      await run(['CAND-003', '--diff', diff, '--repo', dir, '--answer', reply, '--json'])
+    ).toBe(0);
     expect(JSON.parse(stdout)).toMatchObject({
       outcome: 'open',
       verdict: { verdict: 'abstain' },
-      advice: { mode: 'shadow', decision_id: null, tokens: null, verdict: { verdict: 'drift', severity: 'breach' } },
+      advice: {
+        mode: 'shadow',
+        decision_id: null,
+        tokens: null,
+        verdict: { verdict: 'drift', severity: 'breach' },
+      },
     });
 
     // The same answer about another change is refused.
@@ -109,8 +141,22 @@ describe('a program in a subfolder of its repository', () => {
   });
   const judge = async (path: string, ...flags: readonly string[]) => {
     const diff = write('x.diff', breach(path));
-    expect(await run(['INV-001', '--diff', diff, '--repo', join(dir, 'packages/engine'), '--json', ...flags]), stderr).toBe(0);
-    return JSON.parse(stdout) as { verdict: { verdict: string; evidence?: string[] }; diff: { outsideProgram: number } };
+    expect(
+      await run([
+        'INV-001',
+        '--diff',
+        diff,
+        '--repo',
+        join(dir, 'packages/engine'),
+        '--json',
+        ...flags,
+      ]),
+      stderr
+    ).toBe(0);
+    return JSON.parse(stdout) as {
+      verdict: { verdict: string; evidence?: string[] };
+      diff: { outsideProgram: number };
+    };
   };
 
   it('reads the paths git writes, which start at the top of the repository', async () => {
@@ -130,6 +176,8 @@ describe('a program in a subfolder of its repository', () => {
 
   it('writes nothing to .program/ (INV-001)', async () => {
     await judge('packages/engine/src/core/a.ts');
-    expect(readFileSync(join(dir, 'packages/engine/.program/invariants.yaml'), 'utf8')).toBe(PROGRAM);
+    expect(readFileSync(join(dir, 'packages/engine/.program/invariants.yaml'), 'utf8')).toBe(
+      PROGRAM
+    );
   });
 });
