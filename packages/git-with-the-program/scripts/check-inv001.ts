@@ -253,9 +253,7 @@ export function machineActorMatches(commit: CommitRecord): readonly MachineActor
  *
  * Pure: no git, no fs, no clock, no env. Same input, same violations, forever.
  */
-export function findInv001Violations(
-  commits: readonly CommitRecord[],
-): readonly Inv001Violation[] {
+export function findInv001Violations(commits: readonly CommitRecord[]): readonly Inv001Violation[] {
   const violations: Inv001Violation[] = [];
   for (const commit of commits) {
     const programPaths = commit.paths.filter(isProgramPath);
@@ -279,7 +277,9 @@ export function formatViolations(violations: readonly Inv001Violation[]): string
     lines.push(`    committer  ${c.committerName} <${c.committerEmail}>`);
     lines.push('    machine actor(s):');
     for (const m of v.machineActors) {
-      lines.push(`      - ${m.actor.role} ${m.field} ${JSON.stringify(m.value)} matches ${m.patternId}`);
+      lines.push(
+        `      - ${m.actor.role} ${m.field} ${JSON.stringify(m.value)} matches ${m.patternId}`
+      );
     }
     lines.push('    .program/ paths written:');
     for (const p of v.programPaths) lines.push(`      - ${p}`);
@@ -353,7 +353,7 @@ export function execGitPort(cwd: string): GitPort {
         const err = e as { status?: number; stderr?: string; message?: string };
         throw new CheckError(
           `git ${args.join(' ')} failed${err.status === undefined ? '' : ` (exit ${err.status})`}: ` +
-            `${(err.stderr ?? err.message ?? '').toString().trim()}`,
+            `${(err.stderr ?? err.message ?? '').toString().trim()}`
         );
       }
     },
@@ -397,7 +397,7 @@ export function parseRevList(raw: string): readonly string[] {
     if (s.length === 0) continue;
     if (!SHA_RE.test(s)) {
       throw new CheckError(
-        `git rev-list produced a line that is not a commit sha: ${JSON.stringify(s.slice(0, 80))}`,
+        `git rev-list produced a line that is not a commit sha: ${JSON.stringify(s.slice(0, 80))}`
       );
     }
     shas.push(s);
@@ -421,7 +421,7 @@ export function parseCommitHeader(sha: string, raw: string): Omit<CommitRecord, 
     if (at === -1) {
       throw new CheckError(
         `commit ${sha}: git returned ${i} of the 4 identity separators expected from ` +
-          `\`--format=${HEADER_FORMAT}\`. Refusing to guess at a commit's authorship.`,
+          `\`--format=${HEADER_FORMAT}\`. Refusing to guess at a commit's authorship.`
       );
     }
     fields.push(rest.slice(0, at));
@@ -455,7 +455,7 @@ export function parsePrefix(raw: string): string {
   const prefix = raw.replace(/\r?\n$/, '');
   if (prefix.length > 0 && !prefix.endsWith('/')) {
     throw new CheckError(
-      `git rev-parse --show-prefix produced ${JSON.stringify(prefix.slice(0, 80))}, which is not a folder prefix`,
+      `git rev-parse --show-prefix produced ${JSON.stringify(prefix.slice(0, 80))}, which is not a folder prefix`
     );
   }
   return prefix;
@@ -486,14 +486,14 @@ const ZERO_SHA = '0000000000000000000000000000000000000000';
  */
 export function resolveRangeRequest(
   flags: { readonly range?: string | undefined; readonly base?: string | undefined },
-  env: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv
 ): RangeRequest {
   const fromRangeString = (spec: string, source: string): RangeRequest => {
     if (spec.includes('...')) {
       throw new CheckError(
         `range ${JSON.stringify(spec)} uses the three-dot form. ` +
           '`git log a...b` is the symmetric difference, which would drag in commits from the ' +
-          'base branch that this PR never touched. Use `a..b`.',
+          'base branch that this PR never touched. Use `a..b`.'
       );
     }
     const i = spec.indexOf('..');
@@ -555,7 +555,12 @@ function readPushBeforeSha(env: NodeJS.ProcessEnv): string | null {
 
 export type Plan =
   | { readonly kind: 'range'; readonly base: string; readonly head: string; readonly label: string }
-  | { readonly kind: 'single'; readonly head: string; readonly label: string; readonly note: string };
+  | {
+      readonly kind: 'single';
+      readonly head: string;
+      readonly label: string;
+      readonly note: string;
+    };
 
 /**
  * Turn a requested range into something git can actually walk, or fail loudly.
@@ -569,7 +574,7 @@ export function planWalk(req: RangeRequest, port: GitPort): Plan {
   const head = revParse(port, req.headRev);
   if (head === null) {
     throw new CheckError(
-      `head revision ${JSON.stringify(req.headRev)} does not resolve to a commit (source: ${req.source})`,
+      `head revision ${JSON.stringify(req.headRev)} does not resolve to a commit (source: ${req.source})`
     );
   }
 
@@ -601,7 +606,7 @@ export function planWalk(req: RangeRequest, port: GitPort): Plan {
     `base revision ${JSON.stringify(req.baseRev)} does not resolve (source: ${req.source}).\n` +
       '  In CI this usually means a shallow clone — use actions/checkout with `fetch-depth: 0`,\n' +
       '  and fetch the base branch so `origin/<base>` exists.\n' +
-      '  Locally, pass `--base <ref>` or `--range <a>..<b>`.',
+      '  Locally, pass `--base <ref>` or `--range <a>..<b>`.'
   );
 }
 
@@ -663,7 +668,7 @@ export function main(
   argv: readonly string[],
   env: NodeJS.ProcessEnv,
   cwd: string,
-  port: GitPort = execGitPort(cwd),
+  port: GitPort = execGitPort(cwd)
 ): number {
   let flags: { range?: string | undefined; base?: string | undefined; help?: boolean | undefined };
   try {
@@ -695,7 +700,7 @@ export function main(
     if (plan.kind === 'single') {
       process.stderr.write(
         `check-inv001: ${plan.note}; HEAD is the repository's root commit, ` +
-          'so the root commit itself is what gets checked.\n',
+          'so the root commit itself is what gets checked.\n'
       );
     }
     commits = readCommits(plan, port);
@@ -708,7 +713,9 @@ export function main(
   }
 
   if (commits.length === 0) {
-    process.stdout.write(`check-inv001: range ${plan.label} is empty — nothing to check. INV-001 OK.\n`);
+    process.stdout.write(
+      `check-inv001: range ${plan.label} is empty — nothing to check. INV-001 OK.\n`
+    );
     return 0;
   }
 
@@ -718,7 +725,7 @@ export function main(
   if (violations.length === 0) {
     process.stdout.write(
       `check-inv001: ${commits.length} commit(s) in ${plan.label}; ` +
-        `${touched} touched .program/; no machine actor among them. INV-001 OK.\n`,
+        `${touched} touched .program/; no machine actor among them. INV-001 OK.\n`
     );
     return 0;
   }
@@ -730,7 +737,7 @@ export function main(
       '.program/ is the constitution: it changes only through a human-ratified PR ' +
       '(docs/spec/01-core-memory.md §1, ADR-0001).\n' +
       'If an agent produced this change, move it to proposals/PROPOSED-program-amendment.md ' +
-      'and let a human apply it.\n',
+      'and let a human apply it.\n'
   );
   return 1;
 }

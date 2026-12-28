@@ -30,13 +30,10 @@ import { parse as parseYaml } from 'yaml';
 
 import type {
   Assertion,
-  AssertionClass,
   CandidateAssertion,
   CommitterTime,
   ContractError,
   Hunk,
-  Judge,
-  JudgeRef,
   Precedent,
   RatifiedAssertion,
 } from '../../core/index.js';
@@ -47,14 +44,7 @@ import {
   parseUnifiedDiff,
 } from '../../core/index.js';
 import { GitRefEventStore, createGitExec, type GitExec } from '../../ledger/index.js';
-import {
-  IMPORT_BOUNDARY_JUDGE,
-  PATH_BOUNDARY_JUDGE,
-  SCHEMA_CONFORMANCE_JUDGE,
-  importBoundaryJudge,
-  pathBoundaryJudge,
-  schemaConformanceJudge,
-} from '../../judge/index.js';
+import { seatForCheck } from '../../judge/index.js';
 import {
   DEFAULT_BACKFILL_BUDGET,
   DEFAULT_FACT_BASE_CONFIG,
@@ -142,7 +132,9 @@ const FACTS_CONFIG: FactBaseConfig = DEFAULT_FACT_BASE_CONFIG;
 // Reading the target repo's program store
 // ---------------------------------------------------------------------------
 
-type Loaded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: number; readonly message: string };
+type Loaded<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly code: number; readonly message: string };
 
 function readProgramFile(repo: string, name: string): string | null {
   const p = join(repo, '.program', name);
@@ -152,13 +144,21 @@ function readProgramFile(repo: string, name: string): string | null {
 function loadInvariants(repo: string): Loaded<readonly Assertion[]> {
   const text = readProgramFile(repo, 'invariants.yaml');
   if (text === null) {
-    return { ok: false, code: 2, message: `no .program/invariants.yaml under ${displayPath(repo)}` };
+    return {
+      ok: false,
+      code: 2,
+      message: `no .program/invariants.yaml under ${displayPath(repo)}`,
+    };
   }
   let raw: unknown;
   try {
     raw = parseYaml(text);
   } catch (e) {
-    return { ok: false, code: 1, message: `.program/invariants.yaml is not valid YAML: ${(e as Error).message}` };
+    return {
+      ok: false,
+      code: 1,
+      message: `.program/invariants.yaml is not valid YAML: ${(e as Error).message}`,
+    };
   }
   const decoded = decodeInvariantsFile(raw, '');
   if (!decoded.ok) {
@@ -196,7 +196,9 @@ const FACTS_USAGE = [
   '',
   'Walks the range read-only, segments epochs, mines the fact base (co-change, import graphs,',
   'negative-space proofs, manifest timeline, reverts, directory lifecycles, doc snapshots) and',
-  'writes it to <out>/fact-base.json (default <repo>/' + DEFAULT_FACT_BASE_OUT_DIR + '). Never .program/.',
+  'writes it to <out>/fact-base.json (default <repo>/' +
+    DEFAULT_FACT_BASE_OUT_DIR +
+    '). Never .program/.',
   '',
 ].join('\n');
 
@@ -206,11 +208,16 @@ async function runFacts(argv: readonly string[]): Promise<number> {
   const { repo, range, out: outDir, json } = parsed.args;
 
   const git = createGitExec({ cwd: repo });
-  const config: FactBaseConfig = { ...FACTS_CONFIG, outDir: resolveOut(outDir, repo, DEFAULT_FACT_BASE_OUT_DIR) };
+  const config: FactBaseConfig = {
+    ...FACTS_CONFIG,
+    outDir: resolveOut(outDir, repo, DEFAULT_FACT_BASE_OUT_DIR),
+  };
 
   const walk = await distillWalk(git, range, { config });
   if (!walk.ok) {
-    errOut(`gwtp distill facts: walk stopped — ${walk.error.detail} (raise the budget or narrow --range)`);
+    errOut(
+      `gwtp distill facts: walk stopped — ${walk.error.detail} (raise the budget or narrow --range)`
+    );
     return 1;
   }
   const { factBase, segmentation } = walk.value;
@@ -227,7 +234,12 @@ async function runFacts(argv: readonly string[]): Promise<number> {
     commitsWalked: factBase.watermark.commitsWalked,
     mergesWalked: factBase.watermark.mergesWalked,
     epochs: segmentation.epochs.length,
-    negativeSpaceProofs: s.negativeSpace.map((n) => ({ scope: n.probe.scope, held: n.held, commitsChecked: n.commitsChecked })),
+    negativeSpaceProofs: s.negativeSpace.map((n) => ({
+      scope: n.probe.scope,
+      held: n.held,
+      commitsChecked: n.commitsChecked,
+      filesScanned: n.filesScanned,
+    })),
     reverts: s.litigation.reverts.length,
     manifestEvents: s.manifests.events.length,
     docSnapshots: s.docs.snapshots.length,
@@ -241,7 +253,9 @@ async function runFacts(argv: readonly string[]): Promise<number> {
   out(`fact base written to ${displayPath(written.value)}`);
   out(`  commits walked   ${summary.commitsWalked} (${summary.mergesWalked} merge(s))`);
   out(`  epochs           ${summary.epochs}`);
-  out(`  negative space   ${summary.negativeSpaceProofs.map((p) => `${p.scope}=${p.held ? 'held' : 'BREACHED'}`).join(', ') || '(none)'}`);
+  out(
+    `  negative space   ${summary.negativeSpaceProofs.map((p) => `${p.scope}=${p.held ? 'held' : p.filesScanned === 0 ? 'no files in scope' : 'BREACHED'}`).join(', ') || '(none)'}`
+  );
   out(`  reverts          ${summary.reverts}`);
   out(`  manifest events  ${summary.manifestEvents}`);
   out(`  doc snapshots    ${summary.docSnapshots}`);
@@ -259,15 +273,29 @@ const EPOCHS_USAGE = [
   'Usage:',
   '  gwtp distill epochs --repo <dir> [--range <a..b>] [--json]',
   '',
-  'Change-point detection over the repo\'s own statistics (doc rewrites, manifest upheavals,',
+  "Change-point detection over the repo's own statistics (doc rewrites, manifest upheavals,",
   'directory renames, churn spikes). Prints each epoch with its boundary, the break that opened it,',
   'volatility and the recency weight (the final epoch writes statute; earlier epochs are case law).',
   '',
 ].join('\n');
 
-async function segmentRepo(git: GitExec, range: CommitRange): Promise<{ ok: true; walked: readonly WalkedCommit[]; segmentation: Segmentation } | { ok: false; detail: string }> {
-  const walked = await walkCommits(git, range, { order: 'oldest-first', detectRenames: FACTS_CONFIG.detectRenames, maxCommits: FACTS_CONFIG.budget.maxCommits });
-  if (!walked.ok) return { ok: false, detail: `${walked.error.limit}: ${walked.error.seen} > ${walked.error.cap}` };
+async function segmentRepo(
+  git: GitExec,
+  range: CommitRange
+): Promise<
+  | { ok: true; walked: readonly WalkedCommit[]; segmentation: Segmentation }
+  | { ok: false; detail: string }
+> {
+  const walked = await walkCommits(git, range, {
+    order: 'oldest-first',
+    detectRenames: FACTS_CONFIG.detectRenames,
+    maxCommits: FACTS_CONFIG.budget.maxCommits,
+  });
+  if (!walked.ok)
+    return {
+      ok: false,
+      detail: `${walked.error.limit}: ${walked.error.seen} > ${walked.error.cap}`,
+    };
   return { ok: true, walked: walked.value, segmentation: segmentWalk(walked.value, FACTS_CONFIG) };
 }
 
@@ -282,7 +310,10 @@ function epochRow(e: Epoch): Record<string, unknown> {
     isFinal: e.isFinal,
     volatility: round4(e.volatility),
     recencyWeight: round4(e.recencyWeight),
-    openedBy: e.openedBy === null ? null : e.openedBy.triggers.map((t) => ({ signal: t.signal, z: round4(t.z) })),
+    openedBy:
+      e.openedBy === null
+        ? null
+        : e.openedBy.triggers.map((t) => ({ signal: t.signal, z: round4(t.z) })),
   };
 }
 
@@ -309,8 +340,13 @@ async function runEpochs(argv: readonly string[]): Promise<number> {
   }
   out(`${rows.length} epoch(s) — detector ${seg.segmentation.detector}`);
   for (const r of rows) {
-    const opened = r.openedBy === null ? 'opens history' : `break ${(r.openedBy as { signal: string; z: number }[]).map((t) => `${t.signal} z=${t.z}`).join(', ')}`;
-    out(`  ${r.id}${r.isFinal ? ' (final)' : ''}  commits ${r.commits} [${r.startIndex}..${r.endIndex}]  recency ${r.recencyWeight}  volatility ${r.volatility}`);
+    const opened =
+      r.openedBy === null
+        ? 'opens history'
+        : `break ${(r.openedBy as { signal: string; z: number }[]).map((t) => `${t.signal} z=${t.z}`).join(', ')}`;
+    out(
+      `  ${r.id}${r.isFinal ? ' (final)' : ''}  commits ${r.commits} [${r.startIndex}..${r.endIndex}]  recency ${r.recencyWeight}  volatility ${r.volatility}`
+    );
     out(`      ${String(r.startSha).slice(0, 12)}..${String(r.endSha).slice(0, 12)}  ${opened}`);
   }
   return 0;
@@ -367,7 +403,12 @@ async function runCandidates(argv: readonly string[]): Promise<number> {
     'behavioral, interface and convention laws — needs a seated model (spec 04 §3).';
 
   if (json) {
-    emitJson({ mode: 'offline-deterministic', note, epochs: segmentation.epochs.length, candidates: rows });
+    emitJson({
+      mode: 'offline-deterministic',
+      note,
+      epochs: segmentation.epochs.length,
+      candidates: rows,
+    });
     return 0;
   }
   out(note);
@@ -378,7 +419,9 @@ async function runCandidates(argv: readonly string[]): Promise<number> {
   }
   out(`${rows.length} model-free candidate(s), strongest first:`);
   for (const r of rows) {
-    out(`  ${r.id}  precision_seed ${r.precision_seed}  class ${r.class}  scope ${(r.scope as string[]).join(', ')}`);
+    out(
+      `  ${r.id}  precision_seed ${r.precision_seed}  class ${r.class}  scope ${(r.scope as string[]).join(', ')}`
+    );
     out(`      ${r.statement}`);
     out(`      provenance: ${(r.provenance as string[]).join(', ')}`);
   }
@@ -429,7 +472,10 @@ async function runRatify(argv: readonly string[]): Promise<number> {
   // --out → write a proposal file (never .program/); otherwise print the document to stdout.
   let writtenPath: string | null = null;
   if (outDir !== undefined) {
-    const receipt = await writeRatificationProposal(proposal, { directory: resolveOut(outDir, repo, 'proposals'), log: () => {} });
+    const receipt = await writeRatificationProposal(proposal, {
+      directory: resolveOut(outDir, repo, 'proposals'),
+      log: () => {},
+    });
     if (!receipt.ok) {
       errOut(`gwtp distill ratify: ${formatContractError(receipt.error)}`);
       return 1;
@@ -439,7 +485,11 @@ async function runRatify(argv: readonly string[]): Promise<number> {
 
   if (json) {
     emitJson({
-      proposed: proposal.proposed.map((r) => ({ id: r.candidate.id, score: round4(r.score), statement: r.candidate.statement })),
+      proposed: proposal.proposed.map((r) => ({
+        id: r.candidate.id,
+        score: round4(r.score),
+        statement: r.candidate.statement,
+      })),
       suppressed: proposal.suppressed.map((s) => ({ id: s.candidate.id, by: s.tombstone.kind })),
       deferred: proposal.deferred.map((r) => r.candidate.id),
       patches: proposal.patches.map((p) => p.path),
@@ -450,8 +500,12 @@ async function runRatify(argv: readonly string[]): Promise<number> {
 
   if (writtenPath !== null) {
     out(`ratification proposal written to ${displayPath(writtenPath)}`);
-    out(`  proposed ${proposal.proposed.length}, suppressed ${proposal.suppressed.length}, deferred ${proposal.deferred.length}`);
-    out('  read it, then open a PR proposing .program/ — nothing under .program/ was written (INV-001).');
+    out(
+      `  proposed ${proposal.proposed.length}, suppressed ${proposal.suppressed.length}, deferred ${proposal.deferred.length}`
+    );
+    out(
+      '  read it, then open a PR proposing .program/ — nothing under .program/ was written (INV-001).'
+    );
     return 0;
   }
   out(renderRatificationDocument(proposal));
@@ -472,19 +526,23 @@ const BACKFILL_USAGE = [
   'deterministic-class invariant — minting events that carry committer time, so the fold ages each',
   'observation to its real place in history (backfill is safe by construction, spec 04 §7). Events',
   'are appended to --ledger-ref of --repo. Prints the PROPOSED manifest watermark advance (spec 04',
-  '§8), never writing .program/. --max-judged caps judged merges (default ' + DEFAULT_BACKFILL_BUDGET.maxJudgedMerges + ').',
+  '§8), never writing .program/. --max-judged caps judged merges (default ' +
+    DEFAULT_BACKFILL_BUDGET.maxJudgedMerges +
+    ').',
   '',
 ].join('\n');
 
-/** spec 03 §1: one deterministic magistrate per assertion class (mirrors src/cli/commands/judge.ts). */
-const DETERMINISTIC_BY_CLASS: Partial<Record<AssertionClass, { readonly ref: JudgeRef; readonly judge: Judge }>> = {
-  boundary: { ref: PATH_BOUNDARY_JUDGE, judge: pathBoundaryJudge },
-  dependency: { ref: IMPORT_BOUNDARY_JUDGE, judge: importBoundaryJudge },
-  convention: { ref: SCHEMA_CONFORMANCE_JUDGE, judge: schemaConformanceJudge },
-};
-
 async function showHunks(git: GitExec, sha: string): Promise<readonly Hunk[]> {
-  const r = await git(['-c', 'core.quotePath=false', 'show', '--format=', '--no-renames', '--no-color', '-U3', sha]);
+  const r = await git([
+    '-c',
+    'core.quotePath=false',
+    'show',
+    '--format=',
+    '--no-renames',
+    '--no-color',
+    '-U3',
+    sha,
+  ]);
   return parseUnifiedDiff(r.stdout);
 }
 
@@ -546,7 +604,14 @@ async function runBackfill(argv: readonly string[]): Promise<number> {
     }
     maxJudged = n;
   }
-  const args: BackfillArgs = { repo, range: resolveRange(values.range), out: values.out, json: values.json === true, ledgerRef: ledgerRef.trim(), maxJudged };
+  const args: BackfillArgs = {
+    repo,
+    range: resolveRange(values.range),
+    out: values.out,
+    json: values.json === true,
+    ledgerRef: ledgerRef.trim(),
+    maxJudged,
+  };
 
   const git = createGitExec({ cwd: repo });
 
@@ -565,19 +630,30 @@ async function runBackfill(argv: readonly string[]): Promise<number> {
     }
     const ratified: RatifiedAssertion = a;
     if (ratified.enforcement !== 'deterministic') {
-      skipped.push({ id: ratified.id, why: `enforcement ${ratified.enforcement} needs a seated model (offline backfill replays deterministic only)` });
+      skipped.push({
+        id: ratified.id,
+        why: `enforcement ${ratified.enforcement} needs a seated model (offline backfill replays deterministic only)`,
+      });
       continue;
     }
-    const seat = DETERMINISTIC_BY_CLASS[ratified.class];
-    if (seat === undefined) {
-      skipped.push({ id: ratified.id, why: `class ${ratified.class} has no deterministic judge` });
+    const seat = seatForCheck(ratified.check);
+    if (seat === null) {
+      skipped.push({ id: ratified.id, why: 'it carries no check for a judge to read (ADR-0010)' });
       continue;
     }
-    seated.push({ assertion: ratified, tier: backfillTierOf(ratified.enforcement), ref: seat.ref, judge: seat.judge });
+    seated.push({
+      assertion: ratified,
+      tier: backfillTierOf(ratified.enforcement),
+      ref: seat.ref,
+      judge: seat.judge,
+    });
   }
   if (seated.length === 0) {
-    errOut(`gwtp distill backfill: no ratified deterministic-class invariant to replay under ${displayPath(repo)}/.program/invariants.yaml`);
-    if (skipped.length > 0) errOut(`  skipped: ${skipped.map((s) => `${s.id} (${s.why})`).join('; ')}`);
+    errOut(
+      `gwtp distill backfill: no ratified deterministic-class invariant to replay under ${displayPath(repo)}/.program/invariants.yaml`
+    );
+    if (skipped.length > 0)
+      errOut(`  skipped: ${skipped.map((s) => `${s.id} (${s.why})`).join('; ')}`);
     return 1;
   }
 
@@ -592,11 +668,19 @@ async function runBackfill(argv: readonly string[]): Promise<number> {
     errOut('gwtp distill backfill: the range is empty — nothing to replay');
     return 1;
   }
-  const epochCommits: readonly WalkedCommit[] = seg.walked.slice(finalEpoch.startIndex, finalEpoch.endIndex + 1);
+  const epochCommits: readonly WalkedCommit[] = seg.walked.slice(
+    finalEpoch.startIndex,
+    finalEpoch.endIndex + 1
+  );
   const backfillCommits: BackfillCommit[] = [];
   for (const wc of epochCommits) {
     const hunks = wc.meta.isMerge ? [] : await showHunks(git, wc.meta.sha);
-    backfillCommits.push({ sha: wc.meta.sha, committerTime: wc.meta.committerTime as CommitterTime, isMerge: wc.meta.isMerge, hunks });
+    backfillCommits.push({
+      sha: wc.meta.sha,
+      committerTime: wc.meta.committerTime as CommitterTime,
+      isMerge: wc.meta.isMerge,
+      hunks,
+    });
   }
 
   const store = new GitRefEventStore({ cwd: repo, ref: args.ledgerRef, now: () => new Date(0) });
@@ -613,7 +697,7 @@ async function runBackfill(argv: readonly string[]): Promise<number> {
   if (!result.ok) {
     errOut(
       `gwtp distill backfill: judged-merge cap of ${result.error.cap} reached after ${result.error.judgedSoFar} ` +
-        `merge(s); stopped at ${result.error.stoppedAt}. Nothing was overspent — raise --max-judged to continue.`,
+        `merge(s); stopped at ${result.error.stoppedAt}. Nothing was overspent — raise --max-judged to continue.`
     );
     return 1;
   }
@@ -629,7 +713,14 @@ async function runBackfill(argv: readonly string[]): Promise<number> {
     ledgerRef: args.ledgerRef,
     seated: seated.map((s) => s.assertion.id),
     skipped,
-    watermark: watermark === null ? null : { path: watermark.path, lastWalked: watermark.lastWalked, lastEpoch: watermark.lastEpoch },
+    watermark:
+      watermark === null
+        ? null
+        : {
+            path: watermark.path,
+            lastWalked: watermark.lastWalked,
+            lastEpoch: watermark.lastEpoch,
+          },
   };
 
   if (args.json) {
@@ -642,10 +733,13 @@ async function runBackfill(argv: readonly string[]): Promise<number> {
   out(`  judged merges           ${summary.judgedMerges} (cap ${args.maxJudged})`);
   out(`  events written          ${summary.eventsWritten} (${summary.eventsDeduped} deduped)`);
   out(`  seated                  ${summary.seated.join(', ')}`);
-  if (skipped.length > 0) out(`  skipped                 ${skipped.map((s) => `${s.id} (${s.why})`).join('; ')}`);
+  if (skipped.length > 0)
+    out(`  skipped                 ${skipped.map((s) => `${s.id} (${s.why})`).join('; ')}`);
   if (watermark !== null) {
     out('');
-    out(`proposed watermark advance to ${watermark.lastWalked} (spec 04 §8) — a PATCH, not a write to .program/:`);
+    out(
+      `proposed watermark advance to ${watermark.lastWalked} (spec 04 §8) — a PATCH, not a write to .program/:`
+    );
     out('');
     out('```diff');
     out(watermark.diff.replace(/\n$/, ''));
@@ -691,7 +785,10 @@ function parseCommon(argv: readonly string[], usageText: string): ParsedCommon {
     errOut(`gwtp distill: ${check.message}`);
     return { kind: 'exit', code: 2 };
   }
-  return { kind: 'ok', args: { repo, range: resolveRange(values.range), out: values.out, json: values.json === true } };
+  return {
+    kind: 'ok',
+    args: { repo, range: resolveRange(values.range), out: values.out, json: values.json === true },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -706,9 +803,15 @@ interface SubSpec {
 const SUBCOMMANDS: Readonly<Record<string, SubSpec>> = {
   facts: { summary: 'build + write the deterministic fact base (pass one)', run: runFacts },
   epochs: { summary: 'segment the history into structural epochs and print them', run: runEpochs },
-  candidates: { summary: 'the candidates the walk supports (offline by default)', run: runCandidates },
+  candidates: {
+    summary: 'the candidates the walk supports (offline by default)',
+    run: runCandidates,
+  },
   ratify: { summary: 'render the ratification PROPOSAL (never writes .program/)', run: runRatify },
-  backfill: { summary: 'replay the current epoch through deterministic judges into the ledger', run: runBackfill },
+  backfill: {
+    summary: 'replay the current epoch through deterministic judges into the ledger',
+    run: runBackfill,
+  },
 };
 
 function usage(): string {
@@ -716,7 +819,7 @@ function usage(): string {
   return [
     'gwtp distill — the cold-start distillation walk (docs/spec/04-distillation.md)',
     '',
-    'The detection loop run in reverse: infer the model from the repository\'s own history.',
+    "The detection loop run in reverse: infer the model from the repository's own history.",
     '',
     'Usage:',
     '  gwtp distill <subcommand> [options]',
@@ -729,7 +832,7 @@ function usage(): string {
     '  --range <a..b>       commit range to walk (default: the whole history to HEAD)',
     '  --out <dir>          where to write output (fact base / proposal); never .program/',
     '  --json               machine-readable output',
-    '  -h, --help           show a subcommand\'s own options',
+    "  -h, --help           show a subcommand's own options",
     '',
     'Distillation emits `status: inferred` only and never writes .program/ (INV-001): the',
     'ratification PR and the watermark advance are DELIVERED AS PROPOSALS. It is OFFLINE by default —',

@@ -32,6 +32,12 @@ export type {
 // schema-conformance) plus `DETERMINISTIC_JUDGES` / `SeatedDeterministicJudge` (spec 03 §1).
 export * from './deterministic/index.js';
 
+// One rule against one change, through its own check (ADR-0010).
+export * from './rule.js';
+
+// What no check can settle, as a typed question for JEV; its answer is advice (ADR-0010).
+export * from './typed.js';
+
 // Panel mode: N samples over one sealed bundle, median severity, variance discount or human
 // escalation (spec 03 §5).
 export * from './panel.js';

@@ -38,7 +38,7 @@ import type { AssertionView, Judge, SealedEvidence } from '../../core/evidence.j
 import type { JudgeRef } from '../../core/event.js';
 import type { AccumulatorKey } from '../../core/ids.js';
 import { parseJudgeId } from '../../core/ids.js';
-import { type PathGlob, type RepoPath, matchesScope, parsePathGlob } from '../../core/paths.js';
+import { type PathGlob, type RepoPath, matchesScope } from '../../core/paths.js';
 import { type Parsed, unwrap } from '../../core/result.js';
 import { compareSeverity, type SeverityOrdinal } from '../../core/severity.js';
 import { parseCitation, parseConfidence } from '../../core/verdict.js';
@@ -50,7 +50,7 @@ import type {
   DriftVerdict,
   Verdict,
 } from '../../core/verdict.js';
-import { postImageLines } from './imports.js';
+import { noSuchCheck, postImageLines } from './imports.js';
 
 // ---------------------------------------------------------------------------
 // Judge identity (spec 03 §6: changing the id is seating a new judge)
@@ -76,69 +76,11 @@ export const PATH_BOUNDARY_JUDGE: JudgeRef = {
 const CERTAIN: Confidence = unwrap(parseConfidence(1));
 
 /**
- * spec 01 §3 gives every assertion a `class`, and this procedure can only rule on ONE of them.
- * A `boundary` assertion is the one whose statement is "these paths are a protected subtree".
- * An assertion of another class handed to this judge gets an `abstain` — "honest insufficiency"
- * (spec 03 §4) — rather than a fabricated `aligned`, which would be a compliance the ledger
- * counts and ships as evidence quality (spec 02 §4). Out of jurisdiction is insufficiency, not
- * innocence. See docs/spec/OPEN-QUESTIONS.md Q-59.
+ * This procedure rules on rules that carry this check, and on no others. It used to go by `class`
+ * and know one protected folder, so a change that broke any other `boundary` rule was certified
+ * `aligned` (ADR-0010).
  */
-const JUDGED_CLASS = 'boundary' as const;
-
-// ---------------------------------------------------------------------------
-// What counts as a protected subtree
-// ---------------------------------------------------------------------------
-
-/**
- * A stable id, the glob it protects, and why it is protected. Reviewed as LAW, not as code —
- * the same shape `imports.ts` gives `FORGE_MODULE_PATTERNS` and `scripts/check-inv001.ts` gives
- * `MACHINE_ACTOR_PATTERNS`, and for the same reason: adding an entry widens what this engine
- * treats as a no-write zone, and a reviewer should be able to read that off the diff.
- */
-export interface ProtectedSubtree {
-  readonly id: string;
-  /** A supported glob (docs/spec/OPEN-QUESTIONS.md Q-12), matched against a hunk's path. */
-  readonly glob: PathGlob;
-  readonly why: string;
-}
-
-const g = (raw: string): PathGlob => unwrap(parsePathGlob(raw));
-
-/**
- * The no-write zones this deterministic rung knows how to defend. This is ENGINE JUDGEMENT, not
- * spec text: an `Assertion` carries a `scope` but no "forbidden subtree" field, so which subtree
- * a `boundary` assertion protects is not derivable from the record alone. The least-committal,
- * reviewable choice — mirroring imports.ts's fixed forge list — is an explicit list here, keyed
- * on the one boundary the constitution states outright: the program store (INV-001). The
- * assertion's `scope` still decides which hunks are examined (spec 03 §3); this list decides
- * which of those paths are a write into protected ground.
- *
- * STATED RECALL GAP, rather than papered over: a boundary assertion protecting some OTHER subtree
- * (a vendored tree, a generated directory) is invisible to this rung until its glob is added
- * here — exactly as imports.ts sees only the forges on its list. Widening the enforced set is a
- * reviewable edit to this constant, and the finer question of whether the forbidden subtree
- * should become a first-class assertion field is a `.program/`/schema amendment, not a code
- * change (cf. docs/spec/OPEN-QUESTIONS.md Q-58, Q-12).
- */
-export const FORBIDDEN_WRITE_SUBTREES: readonly ProtectedSubtree[] = [
-  {
-    id: 'program-store',
-    glob: g('.program/**'),
-    why:
-      "INV-001: the program store is the constitution, and its budget is 1.0 — a single write " +
-      'to `.program/` that is not a human-ratified PR fires a proposal immediately (spec 01 §4, ' +
-      'ADR-0001). A diff that adds content under `.program/` is a write into that store; whether ' +
-      'it was ratified is the ledger\'s question at firing time, never this judge\'s (spec 03 §2).',
-  },
-];
-
-/** The first protected subtree whose glob matches, or `null`. Pure and total. */
-export function protectedSubtreeOf(path: RepoPath): ProtectedSubtree | null {
-  for (const s of FORBIDDEN_WRITE_SUBTREES) {
-    if (matchesScope([s.glob], path)) return s;
-  }
-  return null;
-}
+const JUDGED_CHECK = 'protected-paths' as const;
 
 // ---------------------------------------------------------------------------
 // The severity ladder (ADR-0005: four anchors, never a bare float)
@@ -171,7 +113,8 @@ export type WriteForm = 'modify' | 'new-file';
 
 export interface WriteOffence {
   readonly path: RepoPath;
-  readonly subtree: ProtectedSubtree;
+  /** The entry of the rule's `check.paths` this write ran into. */
+  readonly subtree: PathGlob;
   readonly form: WriteForm;
   readonly severity: SeverityOrdinal;
   /**
@@ -205,21 +148,22 @@ function isNewFileHunk(hunk: Hunk): boolean {
  * Pure: no fs, no clock, no randomness. Same hunks, same offences, forever — which is what makes
  * the rationale (and therefore the ledger event's content hash) stable across runs.
  */
-export function findProtectedWrites(hunks: readonly Hunk[]): readonly WriteOffence[] {
+export function findProtectedWrites(
+  hunks: readonly Hunk[],
+  protectedPaths: readonly PathGlob[]
+): readonly WriteOffence[] {
   const offences: WriteOffence[] = [];
 
   for (const hunk of hunks) {
-    const subtree = protectedSubtreeOf(hunk.path);
-    if (subtree === null) continue;
+    const subtree = protectedPaths.find((g) => matchesScope([g], hunk.path));
+    if (subtree === undefined) continue;
 
     const added = postImageLines(hunk)
       .filter((l) => l.added)
       .map((l) => l.n);
     const form: WriteForm = isNewFileHunk(hunk) ? 'new-file' : 'modify';
     const addedSpan =
-      added.length === 0
-        ? null
-        : { start: Math.min(...added), end: Math.max(...added) };
+      added.length === 0 ? null : { start: Math.min(...added), end: Math.max(...added) };
 
     offences.push({
       path: hunk.path,
@@ -234,7 +178,7 @@ export function findProtectedWrites(hunks: readonly Hunk[]): readonly WriteOffen
   return offences.sort(
     (a, b) =>
       (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) ||
-      (a.addedSpan?.start ?? 0) - (b.addedSpan?.start ?? 0),
+      (a.addedSpan?.start ?? 0) - (b.addedSpan?.start ?? 0)
   );
 }
 
@@ -277,7 +221,7 @@ function alignment(assertion: AccumulatorKey): AlignedVerdict {
 export function renderPathBoundaryRationale(
   view: AssertionView,
   offences: NonEmptyReadonlyArray<WriteOffence>,
-  severity: SeverityOrdinal,
+  severity: SeverityOrdinal
 ): string {
   const lines: string[] = [
     `${view.id} — ${view.statement}`,
@@ -295,16 +239,15 @@ export function renderPathBoundaryRationale(
           ? `${o.path}:${o.addedSpan.start}`
           : `${o.path}:${o.addedSpan.start}-${o.addedSpan.end}`;
     lines.push(
-      `- ${span} — ${o.form} write into the \`${o.subtree.id}\` subtree ` +
-        `(${o.addedCount} line(s) added) → \`${o.severity}\`\n    ${o.subtree.why}`,
+      `- ${span} — ${o.form} write into \`${o.subtree}\` ` +
+        `(${o.addedCount} line(s) added) → \`${o.severity}\``
     );
   }
   lines.push(
     '',
-    'This judge rules on conduct, not on authorisation: whether the write arrived through a ' +
-      'human-ratified PR is decided by the machine-actor check (scripts/check-inv001.ts) and by ' +
-      'the firing-time dispersion walk (spec 02 §5), on the sentencing branch this judge is blind ' +
-      'to (spec 03 §2). If the write was ratified, that branch will not fire on it.',
+    'This judge rules on conduct, not on authorisation: whether a person approved the write is ' +
+      'decided at firing time (spec 02 §5), on the sentencing branch this judge is blind to ' +
+      '(spec 03 §2). If the write was ratified, that branch will not fire on it.'
   );
   return lines.join('\n');
 }
@@ -330,13 +273,8 @@ export function judgePathBoundary(sealed: SealedEvidence): Verdict {
   const view = sealed.bundle.assertion;
   const key: AccumulatorKey = view.id;
 
-  if (view.class !== JUDGED_CLASS) {
-    return abstention(
-      key,
-      `the path-boundary check rules on \`class: ${JUDGED_CLASS}\` assertions; ` +
-        `${view.id} is \`class: ${view.class}\`. Escalate rather than assume compliance ` +
-        '(spec 03 §4).',
-    );
+  if (view.check?.kind !== JUDGED_CHECK) {
+    return abstention(key, noSuchCheck(view, 'path-boundary', JUDGED_CHECK));
   }
 
   const hunks = scopedHunks(view.scope, sealed.bundle.hunks);
@@ -346,11 +284,11 @@ export function judgePathBoundary(sealed: SealedEvidence): Verdict {
       `no hunk in this change intersects ${view.id}'s scope (${view.scope.join(', ')}), so there ` +
         'is nothing to rule on. An `aligned` here would be a compliance the ledger counts and ' +
         'ships as evidence quality (spec 02 §4) on the strength of having looked at nothing ' +
-        '(docs/spec/OPEN-QUESTIONS.md Q-59).',
+        '(docs/spec/OPEN-QUESTIONS.md Q-59).'
     );
   }
 
-  const offences = findProtectedWrites(hunks);
+  const offences = findProtectedWrites(hunks, view.check.paths);
   // In-scope hunks, but none of them writes into a protected subtree: honest compliance.
   if (!isNonEmpty(offences)) return alignment(key);
 
@@ -379,7 +317,7 @@ export function judgePathBoundary(sealed: SealedEvidence): Verdict {
       `a change touches ${view.id}'s protected subtree, but on a hunk whose post-image carries ` +
         'no line the citation contract can express (a 1-based span) — a pure deletion, typically. ' +
         'A violation without a citable span is honest insufficiency, not a pass (INV-004, ' +
-        'spec 03 §4).',
+        'spec 03 §4).'
     );
   }
 

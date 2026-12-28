@@ -66,7 +66,7 @@ describe('findInv001Violations — the five required cases', () => {
     expect(violations).toHaveLength(1);
     expect(violations[0]?.programPaths).toEqual(['.program/scope.yaml']);
     expect(violations[0]?.machineActors.map((m) => m.patternId)).toContain(
-      'github-app-bot-noreply',
+      'github-app-bot-noreply'
     );
   });
 
@@ -126,14 +126,14 @@ describe('MACHINE_ACTOR_PATTERNS', () => {
     ['noreply@anthropic.com', 'anthropic-noreply'],
   ])('flags %s as a machine actor via %s', (email, patternId) => {
     const matches = machineActorMatches(
-      commit({ authorEmail: email, authorName: 'whatever', committerEmail: email }),
+      commit({ authorEmail: email, authorName: 'whatever', committerEmail: email })
     );
     expect(matches.map((m) => m.patternId)).toContain(patternId);
   });
 
   it('flags a display name ending in [bot] whatever the email says', () => {
     const matches = machineActorMatches(
-      commit({ authorName: 'some-forge-runner[bot]', authorEmail: 'ci@example.invalid' }),
+      commit({ authorName: 'some-forge-runner[bot]', authorEmail: 'ci@example.invalid' })
     );
     expect(matches.map((m) => m.patternId)).toEqual(['bot-suffixed-name']);
   });
@@ -150,7 +150,7 @@ describe('MACHINE_ACTOR_PATTERNS', () => {
 
   it('flags a bot COMMITTER even when the author is human (rebase/squash by CI)', () => {
     const matches = machineActorMatches(
-      commit({ committerName: BOT.committerName, committerEmail: BOT.committerEmail }),
+      commit({ committerName: BOT.committerName, committerEmail: BOT.committerEmail })
     );
     expect(matches).toHaveLength(2); // name pattern + email pattern, both on the committer
     expect(matches.every((m) => m.actor.role === 'committer')).toBe(true);
@@ -163,7 +163,7 @@ describe('parseCoAuthors', () => {
       'subject\n\nbody\n\n' +
         'Co-authored-by: Lower Case <a@bots.noreply.github.com>\n' +
         'CO-AUTHORED-BY: Shouty <b@example.com>\n' +
-        '  Co-Authored-By: Indented <c@example.com>\n',
+        '  Co-Authored-By: Indented <c@example.com>\n'
     );
     expect(actors.map((a) => a.email)).toEqual([
       'a@bots.noreply.github.com',
@@ -176,7 +176,7 @@ describe('parseCoAuthors', () => {
 
   it('ignores Signed-off-by — attestation is not authorship', () => {
     expect(parseCoAuthors('subject\n\nSigned-off-by: A Bot <x@bots.noreply.github.com>\n')).toEqual(
-      [],
+      []
     );
   });
 
@@ -186,8 +186,8 @@ describe('parseCoAuthors', () => {
     // …and the name backstop still catches it.
     expect(
       machineActorMatches(commit({ message: 'x\n\nCo-Authored-By: nameless-runner[bot]\n' })).map(
-        (m) => m.patternId,
-      ),
+        (m) => m.patternId
+      )
     ).toEqual(['bot-suffixed-name']);
   });
 
@@ -327,7 +327,7 @@ describe('parseCommitHeader', () => {
 
   it('RAISES when git returns fewer than the four identity separators', () => {
     expect(() => parseCommitHeader('abc', 'Amr' + NUL + 'amr@example.com')).toThrow(
-      /identity separators/,
+      /identity separators/
     );
     expect(() => parseCommitHeader('abc', '')).toThrow(/identity separators/);
   });
@@ -425,14 +425,14 @@ describe('planWalk', () => {
   it('RAISES on an unresolvable base when HEAD is NOT a root — the shallow-clone case', () => {
     const port = fakeGit({ resolve: { HEAD: HEAD_SHA }, roots: ['9'.repeat(40)] });
     expect(() =>
-      planWalk({ baseRev: 'origin/main', headRev: 'HEAD', source: 'test' }, port),
+      planWalk({ baseRev: 'origin/main', headRev: 'HEAD', source: 'test' }, port)
     ).toThrow(/shallow clone/);
   });
 
   it('RAISES when HEAD itself does not resolve', () => {
     const port = fakeGit({ resolve: {} });
     expect(() => planWalk({ baseRev: null, headRev: 'HEAD', source: 'test' }, port)).toThrow(
-      /head revision/,
+      /head revision/
     );
   });
 });
@@ -447,7 +447,7 @@ describe('readCommits', () => {
     });
     const commits = readCommits(
       { kind: 'range', base: BASE_SHA, head: HEAD_SHA, label: 'x' },
-      port,
+      port
     );
     expect(commits.map((c) => c.sha)).toEqual([a.sha, b.sha]);
     expect(commits[1]?.paths).toEqual(['.program/charter.md']);
@@ -496,7 +496,7 @@ describe('main() exit codes — 0 clean · 1 violated · 2 could not look', () =
   const drive = (
     argv: readonly string[],
     env: NodeJS.ProcessEnv,
-    port: GitPort,
+    port: GitPort
   ): { code: number; out: string; err: string } => {
     const out: string[] = [];
     const err: string[] = [];
@@ -621,7 +621,7 @@ describe('main() exit codes — 0 clean · 1 violated · 2 could not look', () =
     });
     const r = drive([], {}, port);
     expect(r.code).toBe(0);
-    expect(r.err).toContain("root commit");
+    expect(r.err).toContain('root commit');
   });
 });
 
@@ -629,7 +629,7 @@ describe('resolveRangeRequest', () => {
   it('prefers --range over everything', () => {
     const r = resolveRangeRequest(
       { range: 'abc..def' },
-      { GITHUB_ACTIONS: 'true', GITHUB_BASE_REF: 'main', GWTP_INV001_RANGE: 'x..y' },
+      { GITHUB_ACTIONS: 'true', GITHUB_BASE_REF: 'main', GWTP_INV001_RANGE: 'x..y' }
     );
     expect(r).toMatchObject({ baseRev: 'abc', headRev: 'def', source: '--range' });
   });
@@ -653,8 +653,8 @@ describe('resolveRangeRequest', () => {
     expect(
       resolveRangeRequest(
         {},
-        { GITHUB_ACTIONS: 'true', GITHUB_BASE_REF: 'main', GITHUB_SHA: 'deadbeef' },
-      ),
+        { GITHUB_ACTIONS: 'true', GITHUB_BASE_REF: 'main', GITHUB_SHA: 'deadbeef' }
+      )
     ).toMatchObject({ baseRev: 'origin/main', headRev: 'deadbeef' });
   });
 

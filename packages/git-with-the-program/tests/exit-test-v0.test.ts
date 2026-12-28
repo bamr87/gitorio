@@ -62,6 +62,7 @@ import {
   verifyEventId,
   type Hunk,
   type SealedEvidence,
+  type RuleCheck,
 } from '../src/core/index.js';
 import {
   FORGE_MODULE_PATTERNS,
@@ -72,10 +73,7 @@ import {
   judgeImportBoundary,
   postImageLines,
 } from '../src/judge/deterministic/imports.js';
-import {
-  githubIssueDelivery,
-  type GitHubIssuesClient,
-} from '../src/adapters/github/issues.js';
+import { githubIssueDelivery, type GitHubIssuesClient } from '../src/adapters/github/issues.js';
 import {
   BREACH_AUTHOR,
   CLEAN_AUTHOR,
@@ -89,6 +87,7 @@ import {
   stageInv005BreachRepo,
   type CapturingDeliveryPort,
   type V0Run,
+  withInv005Check,
 } from '../scripts/demo-v0.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -104,7 +103,11 @@ const E2E_TIMEOUT = 180_000;
 function fingerprintProgramDir(): string {
   const parts: string[] = [];
   for (const entry of readdirSync(PROGRAM_DIR).sort()) {
-    parts.push(`${entry}:${createHash('sha256').update(readFileSync(join(PROGRAM_DIR, entry))).digest('hex')}`);
+    parts.push(
+      `${entry}:${createHash('sha256')
+        .update(readFileSync(join(PROGRAM_DIR, entry)))
+        .digest('hex')}`
+    );
   }
   return parts.join('\n');
 }
@@ -175,21 +178,22 @@ function hunk(path: string, newStart: number, lines: readonly string[]): Hunk {
 /** A sealed bundle for the judge's unit tests. The seal is the real one — nothing bypasses it. */
 function sealFixture(
   hunks: readonly Hunk[],
-  klass: 'dependency' | 'boundary' = 'dependency',
+  check: RuleCheck | null = { kind: 'forbidden-imports', sets: ['forge'] }
 ): SealedEvidence {
   return unwrap(
     sealEvidence({
       assertion: {
         id: unwrap(parseAssertionId('INV-005')),
         statement: 'Engine core imports no forge-specific APIs; GitHub access lives in adapters/',
-        class: klass,
+        class: 'dependency',
         scope: [glob('src/core/**')],
+        ...(check === null ? {} : { check }),
       },
       charterExcerpt: 'fixture charter excerpt',
       hunks,
       ring: 'hunk' as const,
       precedent: null,
-    }),
+    })
   );
 }
 
@@ -265,17 +269,13 @@ describe('the deterministic import-boundary judge (a slice of SEED-03)', () => {
   });
 
   it('reads a multi-line import statement, and cites the line that names the module', () => {
-    const h = hunk('src/core/x.ts', 5, [
-      `+import {`,
-      `+  Octokit,`,
-      `+} from '@octokit/rest';`,
-    ]);
+    const h = hunk('src/core/x.ts', 5, [`+import {`, `+  Octokit,`, `+} from '@octokit/rest';`]);
     expect(findForgeImports([h]).map((o) => [o.line, o.form])).toEqual([[7, 'value']]);
   });
 
   it('takes SealedEvidence and returns a Verdict — the one signature every rung implements', () => {
     const breach = judgeImportBoundary(
-      sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])]),
+      sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])])
     );
     expect(breach.verdict).toBe('drift');
     if (!isViolation(breach)) throw new Error('narrowing');
@@ -285,12 +285,12 @@ describe('the deterministic import-boundary judge (a slice of SEED-03)', () => {
     // The rationale is a pure function of the diff: it is hashed into the event id (spec 02 §1).
     expect(
       judgeImportBoundary(
-        sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])]),
-      ),
+        sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])])
+      )
     ).toEqual(breach);
 
     const clean = judgeImportBoundary(
-      sealFixture([hunk('src/core/x.ts', 1, [`+import { createHash } from 'node:crypto';`])]),
+      sealFixture([hunk('src/core/x.ts', 1, [`+import { createHash } from 'node:crypto';`])])
     );
     expect(clean.verdict).toBe('aligned');
     expect(clean.severity).toBeUndefined();
@@ -299,15 +299,15 @@ describe('the deterministic import-boundary judge (a slice of SEED-03)', () => {
 
   it('abstains rather than inventing a compliance — out of scope, or out of jurisdiction', () => {
     const outOfScope = judgeImportBoundary(
-      sealFixture([hunk('docs/notes.md', 1, [`+import { Octokit } from '@octokit/rest';`])]),
+      sealFixture([hunk('docs/notes.md', 1, [`+import { Octokit } from '@octokit/rest';`])])
     );
     expect(outOfScope.verdict).toBe('abstain');
 
-    const wrongClass = judgeImportBoundary(
-      sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])], 'boundary'),
+    const noCheck = judgeImportBoundary(
+      sealFixture([hunk('src/core/x.ts', 1, [`+import { Octokit } from '@octokit/rest';`])], null)
     );
-    expect(wrongClass.verdict).toBe('abstain');
-    expect(wrongClass.rationale).toContain('class: dependency');
+    expect(noCheck.verdict).toBe('abstain');
+    expect(noCheck.rationale).toContain('carries no check');
   });
 
   it('reads `git show` output into hunks, including a new file and a `\\ No newline` marker', () => {
@@ -322,7 +322,7 @@ describe('the deterministic import-boundary judge (a slice of SEED-03)', () => {
         `+import { Octokit } from '@octokit/rest';`,
         '+export const clients = 1;',
         '\\ No newline at end of file',
-      ].join('\n'),
+      ].join('\n')
     );
     expect(hunks).toHaveLength(1);
     expect(hunks[0]?.path).toBe('src/core/forge.ts');
@@ -337,14 +337,15 @@ describe('the deterministic import-boundary judge (a slice of SEED-03)', () => {
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 
 describe('the staged INV-005 breach', () => {
-  it('lives in a throwaway repository under $TMPDIR, with a verbatim copy of the constitution', () => {
+  it("lives in a throwaway repository under $TMPDIR, with a copy of the constitution, INV-005's check aside", () => {
     expect(repoDir).not.toBe(REPO_ROOT);
     expect(repoDir.startsWith(REPO_ROOT)).toBe(false);
     for (const entry of readdirSync(PROGRAM_DIR).sort()) {
+      const real = readFileSync(join(PROGRAM_DIR, entry), 'utf8');
       expect(
         readFileSync(join(repoDir, '.program', entry), 'utf8'),
-        `${entry} in the fixture differs from the real constitution`,
-      ).toBe(readFileSync(join(PROGRAM_DIR, entry), 'utf8'));
+        `${entry} in the fixture differs from the real constitution`
+      ).toBe(entry === 'invariants.yaml' ? withInv005Check(real) : real);
     }
   });
 
@@ -358,12 +359,15 @@ describe('the staged INV-005 breach', () => {
     expect(first.assertion.precision as number).toBe(V0_ARITHMETIC.precision);
     expect(first.assertion.budget as number).toBe(V0_ARITHMETIC.budget);
     expect(first.assertion.half_life.source).toBe(V0_ARITHMETIC.halfLife);
-    expect(first.knobs.precisionOverride, 'the exit test must fold on frozen precision_at').toBeNull();
+    expect(
+      first.knobs.precisionOverride,
+      'the exit test must fold on frozen precision_at'
+    ).toBeNull();
   });
 
   it('produces the verdict each staged commit was designed to earn', () => {
     expect(first.judged.map((j) => [j.label, j.verdict.verdict])).toEqual(
-      STAGED_COMMITS.map((c) => [c.label, c.expect]),
+      STAGED_COMMITS.map((c) => [c.label, c.expect])
     );
   });
 
@@ -392,10 +396,10 @@ describe('the staged INV-005 breach', () => {
           hunks: j.scoped,
           ring: 'hunk' as const,
           precedent: null,
-        }),
+        })
       );
       expect(citationsWithinBundle(bundle, v.evidence), `${j.label} cites outside its bundle`).toBe(
-        true,
+        true
       );
     }
   });
@@ -433,7 +437,7 @@ describe('the leaky integrator crosses INV-005’s budget (spec 02 §4)', () => 
     const millis = violating.map((j) => Date.parse(j.t));
     for (let i = 1; i < millis.length; i += 1) {
       expect((millis[i] as number) - (millis[i - 1] as number)).toBe(
-        V0_ARITHMETIC.stepDays * 86_400_000,
+        V0_ARITHMETIC.stepDays * 86_400_000
       );
     }
   });
@@ -452,7 +456,7 @@ describe('the leaky integrator crosses INV-005’s budget (spec 02 §4)', () => 
     // five increments of 0.675 land on 3.375, and the meter must read strictly less than that.
     expect(V0_ARITHMETIC.violations * V0_ARITHMETIC.increment).toBeCloseTo(
       V0_ARITHMETIC.undecayedTotal,
-      9,
+      9
     );
     expect(first.meter.atFiring).toBeLessThan(V0_ARITHMETIC.undecayedTotal);
     expect(V0_ARITHMETIC.undecayedTotal - first.meter.atFiring).toBeCloseTo(0.358175, 6);
@@ -471,14 +475,16 @@ describe('the leaky integrator crosses INV-005’s budget (spec 02 §4)', () => 
     expect(first.firings).toHaveLength(1);
     expect(first.firing.key).toBe(TARGET_ASSERTION);
     expect(first.firing.triggeredBy).toBe(
-      first.judged.filter((j) => isViolationEvent(j.event)).at(-1)?.event.event,
+      first.judged.filter((j) => isViolationEvent(j.event)).at(-1)?.event.event
     );
     expect(first.contributing).toHaveLength(V0_ARITHMETIC.violations);
   });
 
   it('wrote the ledger to refs/program/ledger in the THROWAWAY repo, and nowhere else', () => {
     expect(fixtureGit(['rev-parse', 'refs/program/ledger']).trim()).toBe(first.ledgerTip);
-    const tree = fixtureGit(['ls-tree', '-r', '--name-only', 'refs/program/ledger']).trim().split('\n');
+    const tree = fixtureGit(['ls-tree', '-r', '--name-only', 'refs/program/ledger'])
+      .trim()
+      .split('\n');
     expect(tree.every((p) => p.startsWith('events/'))).toBe(true);
     expect(tree).toHaveLength(first.ledgerEventCount);
     // The ledger ref is its own commit chain, invisible to branch listings (spec 02 §1).
@@ -542,9 +548,10 @@ describe('the rendered bundle ships its evidence (spec 02 §5)', () => {
   it('lists every contributing event, with its raw weight and its residual share', () => {
     for (const c of first.contributing) {
       const short = sha256RefHex(c.event).slice(0, 12);
-      expect(first.document.body, `contributing event ${short} is missing from the bundle`).toContain(
-        short,
-      );
+      expect(
+        first.document.body,
+        `contributing event ${short} is missing from the bundle`
+      ).toContain(short);
       expect(first.document.body).toContain(c.t);
     }
     expect(first.document.body).toContain('| decay-weighted total at firing | **3.017** |');
@@ -563,36 +570,47 @@ describe('the rendered bundle ships its evidence (spec 02 §5)', () => {
 
   it('carries the replay command, so the firing is reproducible from the event set alone', () => {
     expect(first.document.body).toContain(
-      'gwtp ledger replay --key INV-005 --half-life 120d --budget 3',
+      'gwtp ledger replay --key INV-005 --half-life 120d --budget 3'
     );
     expect(first.document.body).toContain('knobs digest');
   });
 
-  it('ships a replay command the CLI actually accepts and that reproduces the firing', () => {
-    // spec 02 §5 wants "a command that reproduces the firing", not a string that looks like one.
-    // Extract the emitted line, run it against the throwaway ledger, and require a clean exit — a
-    // bundle carrying a flag the CLI rejects (the --assertion/--rearm bug) fails HERE, loudly.
-    const line = first.document.body
-      .split('\n')
-      .map((l) => l.trim().replace(/^[`$\s]+|[`\s]+$/g, ''))
-      .find((l) => l.startsWith('gwtp ledger replay'));
-    expect(line, 'the bundle must carry a replay command line').toBeTruthy();
+  it(
+    'ships a replay command the CLI actually accepts and that reproduces the firing',
+    () => {
+      // spec 02 §5 wants "a command that reproduces the firing", not a string that looks like one.
+      // Extract the emitted line, run it against the throwaway ledger, and require a clean exit — a
+      // bundle carrying a flag the CLI rejects (the --assertion/--rearm bug) fails HERE, loudly.
+      const line = first.document.body
+        .split('\n')
+        .map((l) => l.trim().replace(/^[`$\s]+|[`\s]+$/g, ''))
+        .find((l) => l.startsWith('gwtp ledger replay'));
+      expect(line, 'the bundle must carry a replay command line').toBeTruthy();
 
-    const args = (line as string).split(/\s+/).slice(1); // drop the `gwtp` argv[0]
-    const out = execFileSync('npx', ['tsx', 'src/cli/index.ts', ...args, '--repo', repoDir, '--json'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    const replay = JSON.parse(out);
-    // Re-folding under the emitted knobs must reproduce the recorded firing: the target
-    // accumulator is present in the comparison and still fired at least once.
-    const target = (replay.comparison ?? []).find(
-      (c: { key?: string }) => c.key === TARGET_ASSERTION,
-    );
-    expect(target, 'replay output must mention the fired accumulator').toBeTruthy();
-    expect(target.recorded?.firings, 'the replay must reproduce the firing').toBeGreaterThanOrEqual(1);
-  }, E2E_TIMEOUT);
+      const args = (line as string).split(/\s+/).slice(1); // drop the `gwtp` argv[0]
+      const out = execFileSync(
+        'npx',
+        ['tsx', 'src/cli/index.ts', ...args, '--repo', repoDir, '--json'],
+        {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+          maxBuffer: 16 * 1024 * 1024,
+        }
+      );
+      const replay = JSON.parse(out);
+      // Re-folding under the emitted knobs must reproduce the recorded firing: the target
+      // accumulator is present in the comparison and still fired at least once.
+      const target = (replay.comparison ?? []).find(
+        (c: { key?: string }) => c.key === TARGET_ASSERTION
+      );
+      expect(target, 'replay output must mention the fired accumulator').toBeTruthy();
+      expect(
+        target.recorded?.firings,
+        'the replay must reproduce the firing'
+      ).toBeGreaterThanOrEqual(1);
+    },
+    E2E_TIMEOUT
+  );
 
   it('carries its own delivery marker, which is the assertion plus the firing event id', () => {
     const marker = findDeliveryMarker(first.document.body);
@@ -655,7 +673,10 @@ describe('the rendered bundle ships its evidence (spec 02 §5)', () => {
         return { number, url: '' };
       },
     };
-    const gh = githubIssueDelivery({ repo: { owner: 'bamr87', name: 'git-with-the-program' }, client });
+    const gh = githubIssueDelivery({
+      repo: { owner: 'bamr87', name: 'git-with-the-program' },
+      client,
+    });
 
     const r1 = await gh.deliver(first.document);
     expect(r1.ok, JSON.stringify(r1)).toBe(true);
@@ -691,15 +712,13 @@ describe('a rejected proposal writes an affirmed precedent and raises precision 
     expect(first.rejection.precedent.id).toBe('PRE-001');
     expect(first.rejection.precedent.pattern.length).toBeGreaterThan(20);
     expect(first.rejection.precedent.evidence.length).toBeGreaterThan(0);
-    expect(first.rejection.precedent.evidence[0]).toContain(
-      sha256RefHex(first.firing.triggeredBy),
-    );
+    expect(first.rejection.precedent.evidence[0]).toContain(sha256RefHex(first.firing.triggeredBy));
   });
 
   it('raises precision by halving the distance to the ceiling: 0.9 → 0.95', () => {
     expect(first.rejection.raisedPrecision as number).toBe(0.95);
     expect(first.rejection.raisedPrecision as number).toBeGreaterThan(
-      first.assertion.precision as number,
+      first.assertion.precision as number
     );
     expect(first.rejection.raisedPrecision as number).toBeLessThanOrEqual(1);
   });
@@ -740,14 +759,15 @@ describe('a rejected proposal writes an affirmed precedent and raises precision 
     }
     // …and together, since a human applies them as one amendment PR.
     expect(() =>
-      execFileSync('git', ['-C', repoDir, 'apply', '--check', ...written]),
+      execFileSync('git', ['-C', repoDir, 'apply', '--check', ...written])
     ).not.toThrow();
   });
 
   it('leaves `.program/` in the FIXTURE untouched — the machine proposes, a human ratifies', () => {
     for (const entry of readdirSync(PROGRAM_DIR).sort()) {
+      const real = readFileSync(join(PROGRAM_DIR, entry), 'utf8');
       expect(readFileSync(join(repoDir, '.program', entry), 'utf8')).toBe(
-        readFileSync(join(PROGRAM_DIR, entry), 'utf8'),
+        entry === 'invariants.yaml' ? withInv005Check(real) : real
       );
     }
     expect(fixtureGit(['status', '--porcelain', '--', '.program']).trim()).toBe('');
@@ -803,7 +823,7 @@ describe('the second run converges: no duplicate events, no second issue', () =>
     expect(second.rejection.precedent).toEqual(first.rejection.precedent);
     expect(second.rejection.raisedPrecision).toEqual(first.rejection.raisedPrecision);
     expect(second.rejection.amendments.map((a) => a.diff)).toEqual(
-      first.rejection.amendments.map((a) => a.diff),
+      first.rejection.amendments.map((a) => a.diff)
     );
   });
 });

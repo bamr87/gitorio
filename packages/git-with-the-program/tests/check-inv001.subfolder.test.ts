@@ -27,14 +27,22 @@ let err: string;
 function git(who: { name: string; email: string }, ...args: string[]): string {
   return execFileSync(
     'git',
-    ['-c', `user.name=${who.name}`, '-c', `user.email=${who.email}`, '-c', 'commit.gpgSign=false', ...args],
+    [
+      '-c',
+      `user.name=${who.name}`,
+      '-c',
+      `user.email=${who.email}`,
+      '-c',
+      'commit.gpgSign=false',
+      ...args,
+    ],
     {
       cwd: repo,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       // The developer's own config (hooks, signing, diff.relative) must not decide the result.
       env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
-    },
+    }
   );
 }
 

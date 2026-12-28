@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { parseCommitSha, parseEpochId, unwrap } from '../../src/core/index.js';
+import { parseCommitSha, parseEpochId, parsePathGlob, unwrap } from '../../src/core/index.js';
 import {
   DEFAULT_FACT_BASE_CONFIG,
   DISPERSION_MARKER,
@@ -55,10 +55,7 @@ function workspace(name: string): string {
 
 /** Raw git for arranging the fixture. Identity is pinned; the date is supplied per commit. */
 function git(cwd: string, args: readonly string[], date?: string): string {
-  const dateEnv =
-    date === undefined
-      ? {}
-      : { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+  const dateEnv = date === undefined ? {} : { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
   return execFileSync('git', [...args], {
     cwd,
     encoding: 'utf8',
@@ -86,8 +83,7 @@ interface Fixture {
   readonly c7: string; // tip (boundary e1)
 }
 
-const PKG_EMPTY =
-  '{\n  "name": "fixture",\n  "version": "1.0.0",\n  "dependencies": {}\n}\n';
+const PKG_EMPTY = '{\n  "name": "fixture",\n  "version": "1.0.0",\n  "dependencies": {}\n}\n';
 const PKG_LEFTPAD =
   '{\n  "name": "fixture",\n  "version": "1.0.0",\n  "dependencies": {\n    "left-pad": "^1.0.0"\n  }\n}\n';
 
@@ -114,7 +110,11 @@ function buildFixture(): Fixture {
 
   // c0 — root
   put(dir, 'README.md', README_V1);
-  put(dir, 'core/index.ts', "import { greet } from './util.js';\nexport const app = () => greet();\n");
+  put(
+    dir,
+    'core/index.ts',
+    "import { greet } from './util.js';\nexport const app = () => greet();\n"
+  );
   put(dir, 'core/util.ts', "export const greet = (): string => 'hi';\n");
   put(dir, 'package.json', PKG_EMPTY);
   put(dir, 'docs/adr/0001-init.md', '# ADR 1 — init\n');
@@ -123,7 +123,11 @@ function buildFixture(): Fixture {
   git(dir, ['commit', '-q', '-m', 'root: monolith'], '2022-01-01T12:00:00Z');
 
   // c1 — co-change: both core files in one commit
-  put(dir, 'core/index.ts', "import { greet } from './util.js';\nexport const app = () => greet() + '!';\n");
+  put(
+    dir,
+    'core/index.ts',
+    "import { greet } from './util.js';\nexport const app = () => greet() + '!';\n"
+  );
   put(dir, 'core/util.ts', "export const greet = (): string => 'hello';\n");
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'refine greeting'], '2022-02-01T12:00:00Z');
@@ -160,7 +164,7 @@ function buildFixture(): Fixture {
   put(
     dir,
     'core/index.ts',
-    "import { greet } from './util.js';\nimport { help } from './helper.js';\nexport const app = () => greet() + help();\n",
+    "import { greet } from './util.js';\nimport { help } from './helper.js';\nexport const app = () => greet() + help();\n"
   );
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'core: add helper'], '2022-08-01T12:00:00Z');
@@ -179,7 +183,11 @@ function boundariesOf(fx: Fixture): readonly EpochBoundary[] {
 async function mineOk(fx: Fixture): Promise<FactBase> {
   const res = await mineRepo(
     { cwd: fx.dir },
-    { range: { from: null, to: 'HEAD' }, boundaries: boundariesOf(fx), config: DEFAULT_FACT_BASE_CONFIG },
+    {
+      range: { from: null, to: 'HEAD' },
+      boundaries: boundariesOf(fx),
+      config: DEFAULT_FACT_BASE_CONFIG,
+    }
   );
   expect(res.ok).toBe(true);
   if (!res.ok) throw new Error(`mine failed: ${JSON.stringify(res.error)}`);
@@ -232,7 +240,12 @@ describe('SEED-04 pass one — the deterministic fact miner (spec 04 §2)', () =
   it('extracts the directory rename oldpkg/ → newpkg/ (spec 04 §2 lifecycles)', () => {
     const renamed = fb.synthesizable.directories.events.filter((e) => e.kind === 'renamed');
     expect(renamed).toContainEqual(
-      expect.objectContaining({ kind: 'renamed', dir: 'newpkg', fromDir: 'oldpkg', at: expect.any(String) }),
+      expect.objectContaining({
+        kind: 'renamed',
+        dir: 'newpkg',
+        fromDir: 'oldpkg',
+        at: expect.any(String),
+      })
     );
     // The old directory is dead at the tip; the new one is alive.
     const byDir = new Map(fb.synthesizable.directories.lifecycles.map((l) => [l.dir, l]));
@@ -242,7 +255,7 @@ describe('SEED-04 pass one — the deterministic fact miner (spec 04 §2)', () =
 
   it('records the file co-change edge for the two core files changed together', () => {
     const edge = fb.synthesizable.coChange.edges.find(
-      (e) => e.a === 'core/index.ts' && e.b === 'core/util.ts',
+      (e) => e.a === 'core/index.ts' && e.b === 'core/util.ts'
     );
     expect(edge).toBeDefined();
     expect((edge?.coChanges ?? 0) >= 1).toBe(true);
@@ -273,16 +286,31 @@ describe('SEED-04 pass one — the deterministic fact miner (spec 04 §2)', () =
     // A CONCRETE violation-free span — the empirical precision seed input (spec 04 §5).
     expect(proof?.spanFrom).not.toBeNull();
     expect(proof?.spanTo).not.toBeNull();
-    expect(
-      Date.parse(proof?.spanFrom as string) <= Date.parse(proof?.spanTo as string),
-    ).toBe(true);
+    expect(Date.parse(proof?.spanFrom as string) <= Date.parse(proof?.spanTo as string)).toBe(true);
+  });
+
+  it('does not call a boundary held when no file was in scope to scan', async () => {
+    const scope = unwrap(parsePathGlob('no-such-folder/**'));
+    const mined = await mineFactBase(createGitExec({ cwd: fx.dir }), {
+      range: { from: null, to: 'HEAD' },
+      boundaries: boundariesOf(fx),
+      config: {
+        ...DEFAULT_FACT_BASE_CONFIG,
+        boundaryProbes: DEFAULT_FACT_BASE_CONFIG.boundaryProbes.map((p) => ({ ...p, scope })),
+      },
+    });
+    if (!mined.ok) throw new Error('walk stopped');
+    const [proof] = mined.value.synthesizable.negativeSpace;
+    expect(proof).toMatchObject({ held: false, filesScanned: 0, firstBreach: null, spanTo: null });
   });
 
   it('builds an import graph per epoch boundary with relative edges resolved intra-repo', () => {
     expect(fb.synthesizable.importGraphs).toHaveLength(2);
     const tip = fb.synthesizable.importGraphs.find((g) => g.at === fx.c7);
     expect(tip).toBeDefined();
-    const coreEdge = tip?.edges.find((e) => e.from === 'core/index.ts' && e.toSpecifier === './util.js');
+    const coreEdge = tip?.edges.find(
+      (e) => e.from === 'core/index.ts' && e.toSpecifier === './util.js'
+    );
     expect(coreEdge?.external).toBe(false);
     expect(coreEdge?.toPath).toBe('core/util.ts'); // ./util.js resolved to the .ts source
   });
@@ -300,122 +328,161 @@ describe('SEED-04 pass one — the deterministic fact miner (spec 04 §2)', () =
 });
 
 describe('determinism (spec 04 §2: a pure function of repo + range + config)', () => {
-  it('mines the same range twice into a byte-identical fact base', async () => {
-    const fx = buildFixture();
-    const a = await mineOk(fx);
-    const b = await mineOk(fx);
-    const sa = serializeFactBase(a);
-    const sb = serializeFactBase(b);
-    expect(sa.ok && sb.ok).toBe(true);
-    if (sa.ok && sb.ok) expect(sa.value).toBe(sb.value);
-    // The regularity keys — what a tombstone binds to across re-runs (spec 04 §6) — are stable.
-    expect(a.synthesizable.negativeSpace[0]?.regularity).toBe(b.synthesizable.negativeSpace[0]?.regularity);
-    expect(a.synthesizable.litigation.reverts[0]?.regularity).toBe(
-      b.synthesizable.litigation.reverts[0]?.regularity,
-    );
-  }, GIT_TEST_TIMEOUT);
+  it(
+    'mines the same range twice into a byte-identical fact base',
+    async () => {
+      const fx = buildFixture();
+      const a = await mineOk(fx);
+      const b = await mineOk(fx);
+      const sa = serializeFactBase(a);
+      const sb = serializeFactBase(b);
+      expect(sa.ok && sb.ok).toBe(true);
+      if (sa.ok && sb.ok) expect(sa.value).toBe(sb.value);
+      // The regularity keys — what a tombstone binds to across re-runs (spec 04 §6) — are stable.
+      expect(a.synthesizable.negativeSpace[0]?.regularity).toBe(
+        b.synthesizable.negativeSpace[0]?.regularity
+      );
+      expect(a.synthesizable.litigation.reverts[0]?.regularity).toBe(
+        b.synthesizable.litigation.reverts[0]?.regularity
+      );
+    },
+    GIT_TEST_TIMEOUT
+  );
 
-  it('round-trips through parse without changing its serialized bytes', async () => {
-    const fx = buildFixture();
-    const fb = await mineOk(fx);
-    const s1 = serializeFactBase(fb);
-    expect(s1.ok).toBe(true);
-    if (!s1.ok) return;
-    const parsed = parseFactBase(s1.value);
-    expect(parsed.ok).toBe(true);
-    if (!parsed.ok) return;
-    const s2 = serializeFactBase(parsed.value);
-    expect(s2.ok && s2.value).toBe(s1.value);
-  }, GIT_TEST_TIMEOUT);
+  it(
+    'round-trips through parse without changing its serialized bytes',
+    async () => {
+      const fx = buildFixture();
+      const fb = await mineOk(fx);
+      const s1 = serializeFactBase(fb);
+      expect(s1.ok).toBe(true);
+      if (!s1.ok) return;
+      const parsed = parseFactBase(s1.value);
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) return;
+      const s2 = serializeFactBase(parsed.value);
+      expect(s2.ok && s2.value).toBe(s1.value);
+    },
+    GIT_TEST_TIMEOUT
+  );
 });
 
 describe('the walk is read-only — nothing under this project is touched (constraint 7)', () => {
-  it('leaves the throwaway repo unchanged: no new refs, clean tree, unchanged HEAD', async () => {
-    const fx = buildFixture();
-    // The fixture lives under the OS temp directory, never this project.
-    expect(fx.dir.startsWith(tmpdir())).toBe(true);
+  it(
+    'leaves the throwaway repo unchanged: no new refs, clean tree, unchanged HEAD',
+    async () => {
+      const fx = buildFixture();
+      // The fixture lives under the OS temp directory, never this project.
+      expect(fx.dir.startsWith(tmpdir())).toBe(true);
 
-    const headBefore = git(fx.dir, ['rev-parse', 'HEAD']);
-    const refsBefore = git(fx.dir, ['for-each-ref', '--format=%(refname)']);
+      const headBefore = git(fx.dir, ['rev-parse', 'HEAD']);
+      const refsBefore = git(fx.dir, ['for-each-ref', '--format=%(refname)']);
 
-    await mineOk(fx);
+      await mineOk(fx);
 
-    expect(git(fx.dir, ['rev-parse', 'HEAD'])).toBe(headBefore);
-    expect(git(fx.dir, ['for-each-ref', '--format=%(refname)'])).toBe(refsBefore);
-    // The miner touched no ledger/program ref and staged nothing.
-    expect(refsBefore).toBe('refs/heads/main');
-    expect(git(fx.dir, ['status', '--porcelain'])).toBe('');
-  }, GIT_TEST_TIMEOUT);
+      expect(git(fx.dir, ['rev-parse', 'HEAD'])).toBe(headBefore);
+      expect(git(fx.dir, ['for-each-ref', '--format=%(refname)'])).toBe(refsBefore);
+      // The miner touched no ledger/program ref and staged nothing.
+      expect(refsBefore).toBe('refs/heads/main');
+      expect(git(fx.dir, ['status', '--porcelain'])).toBe('');
+    },
+    GIT_TEST_TIMEOUT
+  );
 
-  it('writeFactBase writes only under an explicit path and refuses the program store (INV-001)', async () => {
-    const fx = buildFixture();
-    const fb = await mineOk(fx);
+  it(
+    'writeFactBase writes only under an explicit path and refuses the program store (INV-001)',
+    async () => {
+      const fx = buildFixture();
+      const fb = await mineOk(fx);
 
-    // A real write, to an ABSOLUTE path under the fixture (never the relative `.gwtp/` default,
-    // which would resolve into this project's working directory).
-    const outDir = join(fx.dir, '.gwtp', 'distill', 'facts');
-    const written = writeFactBase({ ...DEFAULT_FACT_BASE_CONFIG, outDir }, fb);
-    expect(written.ok).toBe(true);
-    if (written.ok) {
-      // The returned path is the resolved absolute path (symlinks collapsed, e.g. /var → /private/var
-      // on macOS), so compare the suffix rather than the pre-resolution spelling.
-      expect(written.value.endsWith(join('.gwtp', 'distill', 'facts', FACT_BASE_FILENAME))).toBe(true);
-      expect(existsSync(written.value)).toBe(true);
-      const back = readFactBase(written.value);
-      expect(back.ok).toBe(true);
-    }
+      // A real write, to an ABSOLUTE path under the fixture (never the relative `.gwtp/` default,
+      // which would resolve into this project's working directory).
+      const outDir = join(fx.dir, '.gwtp', 'distill', 'facts');
+      const written = writeFactBase({ ...DEFAULT_FACT_BASE_CONFIG, outDir }, fb);
+      expect(written.ok).toBe(true);
+      if (written.ok) {
+        // The returned path is the resolved absolute path (symlinks collapsed, e.g. /var → /private/var
+        // on macOS), so compare the suffix rather than the pre-resolution spelling.
+        expect(written.value.endsWith(join('.gwtp', 'distill', 'facts', FACT_BASE_FILENAME))).toBe(
+          true
+        );
+        expect(existsSync(written.value)).toBe(true);
+        const back = readFactBase(written.value);
+        expect(back.ok).toBe(true);
+      }
 
-    // The INV-001 structural guard: any outDir resolving into `.program/` is refused before any fs.
-    const refused = assertNotProgramPath(join(fx.dir, '.program', 'distill'));
-    expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.error.code).toBe('invalid-path');
+      // The INV-001 structural guard: any outDir resolving into `.program/` is refused before any fs.
+      const refused = assertNotProgramPath(join(fx.dir, '.program', 'distill'));
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) expect(refused.error.code).toBe('invalid-path');
 
-    // Belt-and-braces: writeFactBase itself refuses, and writes nothing.
-    const programOut = join(fx.dir, '.program', 'facts');
-    const badWrite = writeFactBase({ ...DEFAULT_FACT_BASE_CONFIG, outDir: programOut }, fb);
-    expect(badWrite.ok).toBe(false);
-    expect(existsSync(programOut)).toBe(false);
-  }, GIT_TEST_TIMEOUT);
+      // Belt-and-braces: writeFactBase itself refuses, and writes nothing.
+      const programOut = join(fx.dir, '.program', 'facts');
+      const badWrite = writeFactBase({ ...DEFAULT_FACT_BASE_CONFIG, outDir: programOut }, fb);
+      expect(badWrite.ok).toBe(false);
+      expect(existsSync(programOut)).toBe(false);
+    },
+    GIT_TEST_TIMEOUT
+  );
 });
 
 describe('the cost guard stops and reports rather than silently spending (spec 04 §7)', () => {
-  it('trips maxCommits in walkCommits', async () => {
-    const fx = buildFixture();
-    const git0 = createGitExec({ cwd: fx.dir });
-    const res = await walkCommits(git0, { from: null, to: 'HEAD' }, {
-      order: 'oldest-first',
-      detectRenames: true,
-      maxCommits: 2,
-    });
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.error.reason).toBe('budget-exceeded');
-      expect(res.error.limit).toBe('maxCommits');
-      expect(res.error.cap).toBe(2);
-      expect(res.error.seen).toBe(8);
-    }
-  }, GIT_TEST_TIMEOUT);
+  it(
+    'trips maxCommits in walkCommits',
+    async () => {
+      const fx = buildFixture();
+      const git0 = createGitExec({ cwd: fx.dir });
+      const res = await walkCommits(
+        git0,
+        { from: null, to: 'HEAD' },
+        {
+          order: 'oldest-first',
+          detectRenames: true,
+          maxCommits: 2,
+        }
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.reason).toBe('budget-exceeded');
+        expect(res.error.limit).toBe('maxCommits');
+        expect(res.error.cap).toBe(2);
+        expect(res.error.seen).toBe(8);
+      }
+    },
+    GIT_TEST_TIMEOUT
+  );
 
-  it('trips maxBlobBytes in mineFactBase', async () => {
-    const fx = buildFixture();
-    const git0 = createGitExec({ cwd: fx.dir });
-    const res = await mineFactBase(git0, {
-      range: { from: null, to: 'HEAD' },
-      boundaries: boundariesOf(fx),
-      config: { ...DEFAULT_FACT_BASE_CONFIG, budget: { ...DEFAULT_FACT_BASE_CONFIG.budget, maxBlobBytes: 1 } },
-    });
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.error.reason).toBe('budget-exceeded');
-      expect(res.error.limit).toBe('maxBlobBytes');
-    }
-  }, GIT_TEST_TIMEOUT);
+  it(
+    'trips maxBlobBytes in mineFactBase',
+    async () => {
+      const fx = buildFixture();
+      const git0 = createGitExec({ cwd: fx.dir });
+      const res = await mineFactBase(git0, {
+        range: { from: null, to: 'HEAD' },
+        boundaries: boundariesOf(fx),
+        config: {
+          ...DEFAULT_FACT_BASE_CONFIG,
+          budget: { ...DEFAULT_FACT_BASE_CONFIG.budget, maxBlobBytes: 1 },
+        },
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.reason).toBe('budget-exceeded');
+        expect(res.error.limit).toBe('maxBlobBytes');
+      }
+    },
+    GIT_TEST_TIMEOUT
+  );
 
-  it('revListRange returns a fixed oldest-first order', async () => {
-    const fx = buildFixture();
-    const git0 = createGitExec({ cwd: fx.dir });
-    const shas = await revListRange(git0, { from: null, to: 'HEAD' }, 'oldest-first');
-    expect(shas).toHaveLength(8);
-    expect(shas[shas.length - 1]).toBe(fx.c7); // newest last
-  }, GIT_TEST_TIMEOUT);
+  it(
+    'revListRange returns a fixed oldest-first order',
+    async () => {
+      const fx = buildFixture();
+      const git0 = createGitExec({ cwd: fx.dir });
+      const shas = await revListRange(git0, { from: null, to: 'HEAD' }, 'oldest-first');
+      expect(shas).toHaveLength(8);
+      expect(shas[shas.length - 1]).toBe(fx.c7); // newest last
+    },
+    GIT_TEST_TIMEOUT
+  );
 });

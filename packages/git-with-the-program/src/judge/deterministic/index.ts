@@ -1,6 +1,6 @@
 // Implements: docs/spec/03-judge.md §1 (the judgment ladder — the DETERMINISTIC rung, "compiled
 // deterministic checks … every push, zero variance, zero cost"). The family barrel for the
-// bench of narrow deterministic magistrates: one judge per assertion class expressible as a rule.
+// bench of narrow deterministic magistrates: one judge per kind of `check` a rule can carry (ADR-0010).
 //
 // Each member is `SealedEvidence -> Verdict` (src/core/evidence.ts), so the bench is uniform and
 // any member is drop-in substitutable for the model rung SEED-03 seats. This file re-exports the
@@ -11,6 +11,7 @@
 // a provably clean closure) and TYPE-ONLY `Judge`/`JudgeRef`. Nothing here value-imports the
 // sentencing branch — `scripts/check-inv003.ts` stays green.
 
+import type { CheckKind, RuleCheck } from '../../core/check.js';
 import type { JudgeRef } from '../../core/event.js';
 import type { Judge } from '../../core/evidence.js';
 
@@ -35,14 +36,16 @@ export interface SeatedDeterministicJudge {
   readonly judge: Judge;
 }
 
-/**
- * The whole deterministic bench, in a stable order, so a router can iterate the rung without
- * naming each judge. One assertion per invocation (spec 03 §1): a router picks the judge whose
- * jurisdiction matches the assertion's `class` and lets the others `abstain` if handed the wrong
- * one (spec 03 §4).
- */
-export const DETERMINISTIC_JUDGES: readonly SeatedDeterministicJudge[] = [
-  { ref: IMPORT_BOUNDARY_JUDGE, judge: importBoundaryJudge },
-  { ref: PATH_BOUNDARY_JUDGE, judge: pathBoundaryJudge },
-  { ref: SCHEMA_CONFORMANCE_JUDGE, judge: schemaConformanceJudge },
-];
+/** The bench by the kind of check each judge reads. A rule is routed by its check, never by `class`. */
+const SEATS: Readonly<Record<CheckKind, SeatedDeterministicJudge>> = {
+  'forbidden-imports': { ref: IMPORT_BOUNDARY_JUDGE, judge: importBoundaryJudge },
+  'protected-paths': { ref: PATH_BOUNDARY_JUDGE, judge: pathBoundaryJudge },
+  'schema-conformance': { ref: SCHEMA_CONFORMANCE_JUDGE, judge: schemaConformanceJudge },
+};
+
+export const DETERMINISTIC_JUDGES: readonly SeatedDeterministicJudge[] = Object.values(SEATS);
+
+/** The judge for a rule's check, or `null` when the rule carries none. */
+export function seatForCheck(check: RuleCheck | undefined): SeatedDeterministicJudge | null {
+  return check === undefined ? null : SEATS[check.kind];
+}

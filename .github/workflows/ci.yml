@@ -69,3 +69,8 @@ jobs:
   # real test suite.
   standard:
     uses: bamr87/bamr87/.github/workflows/standard-ci.yml@v2
+    with:
+      test-command: |
+        cd packages/wtd
+        python3 -m pip install -e '.[dev]'
+        python3 -m pytest -q
