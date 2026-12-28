@@ -139,7 +139,7 @@ Notes that will save you an afternoon:
 delete (ADR-0002). An event file's name is the hash of its own body; editing one in place is detectable and is a bug report, not a fix.
 - **Accumulators are a cache, never authority.** They are a deterministic fold over `events/` and can be recomputed at will. If a cached accumulator disagrees with the fold, the fold wins.
 - CI pushes to this ref; humans generally should not. The engine job in
-`.github/workflows/ci.yml` runs with `permissions: contents: read` precisely so that a routine PR build cannot write either store.
+[`.github/workflows/gwtp.yml`](../../.github/workflows/gwtp.yml) runs with `permissions: contents: read` precisely so that a routine PR build cannot write either store.
 
 *(The ref does not exist yet — it is created by the ledger engine in `seeds/SEED-02-ledger-engine.md`. The commands above are the contract it lands against.)*
 
@@ -180,7 +180,7 @@ gets rubber-stamped. Adding an assertion means arguing it earns its slot — and
    - the exact statement being added, changed, retired, or promoted,
    - its provenance (links, not adjectives),
    - for knob changes (`precision` / `budget` / `half_life`), what evidence justifies the number. Once the ledger exists, "replay says this fires 3 times instead of 40" is the argument that wins.
-3. **A human must be the author, the committer, and the merger.** CI checks this (`.github/workflows/ci.yml` → the `inv001` job).
+3. **A human must be the author, the committer, and the merger.** CI checks this ([`.github/workflows/gwtp.yml`](../../.github/workflows/gwtp.yml) → the `inv001` job).
 4. Review is per-assertion: **accept / edit / reject**. Rejecting an inferred regularity is
 itself a ruling — record it as a `coincidence` precedent in `precedents.yaml` so re-distillation cannot resurrect it (docs/spec/04-distillation.md §6).
 
@@ -228,7 +228,7 @@ The same rule applies to changing a judge's `model` id in `manifest.yaml`. And i
 
 ## What CI runs on your PR
 
-`.github/workflows/ci.yml`, three jobs:
+[`.github/workflows/gwtp.yml`](../../.github/workflows/gwtp.yml) at the root of gitorio (GitHub runs workflows only from there), three jobs:
 
 | Job | Question | Fails when |
 |---|---|---|

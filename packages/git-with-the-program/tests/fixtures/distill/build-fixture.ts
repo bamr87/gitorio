@@ -88,8 +88,7 @@ const PROGRAM_CHARTER =
   '# Charter\n\nThe engine core imports only the standard library; adapters own third-party deps.\n' +
   'The program (.program/) is sacred: human-ratified PRs only.\n';
 
-// A RATIFIED, deterministic-class invariant on core/** — the import-boundary judge sits for the
-// `dependency` class, so `gwtp distill backfill` can replay it over the current epoch.
+// A RATIFIED, deterministic invariant on core/** that carries its own import check (ADR-0010), so `gwtp distill backfill` can replay it over the current epoch.
 const PROGRAM_INVARIANTS =
   '# Ratified invariants (fixture)\n' +
   '- id: INV-001\n' +
@@ -101,7 +100,8 @@ const PROGRAM_INVARIANTS =
   '  budget: 1.0\n' +
   '  half_life: 90d\n' +
   '  status: ratified\n' +
-  '  provenance: [charter]\n';
+  '  provenance: [charter]\n' +
+  '  check: { kind: forbidden-imports, sets: [forge, third-party] }\n';
 
 const PROGRAM_PRECEDENTS = '# Precedents (fixture)\n[]\n';
 

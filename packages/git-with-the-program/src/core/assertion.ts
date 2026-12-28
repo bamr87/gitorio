@@ -6,6 +6,7 @@
 // camelCase mapping layer anywhere in GWTP: a rename layer would sit between the schema and
 // the content hash, and content addressing is unforgiving.
 
+import { decodeCheck, encodeCheck, type RuleCheck } from './check.js';
 import type { Brand, NonEmptyReadonlyArray } from './brand.js';
 import { isNonEmpty } from './brand.js';
 import type { CanonicalObject } from './canonical.js';
@@ -28,17 +29,20 @@ import {
   parseAssertionId,
 } from './ids.js';
 import { type PathGlob, parsePathGlob } from './paths.js';
-import { type ContractError, collectResults, err, fail, ok, type Decoded, type Parsed } from './result.js';
+import {
+  type ContractError,
+  collectResults,
+  err,
+  fail,
+  ok,
+  type Decoded,
+  type Parsed,
+} from './result.js';
 import { type HalfLife, parseDuration } from './time.js';
 
 const SCHEMA = 'gwtp/assertion.schema.json';
 
-export type AssertionClass =
-  | 'boundary'
-  | 'dependency'
-  | 'interface'
-  | 'behavior'
-  | 'convention';
+export type AssertionClass = 'boundary' | 'dependency' | 'interface' | 'behavior' | 'convention';
 
 export const ASSERTION_CLASSES = [
   'boundary',
@@ -87,7 +91,7 @@ export function parsePrecision(raw: unknown, at?: string): Parsed<Precision> {
       'invalid-precision',
       `precision must be in (0, 1], got ${raw}`,
       at,
-      `${SCHEMA}#/properties/precision`,
+      `${SCHEMA}#/properties/precision`
     );
   }
   return ok(raw as Precision);
@@ -102,7 +106,7 @@ export function parseBudget(raw: unknown, at?: string): Parsed<Budget> {
       'invalid-budget',
       `budget must be > 0, got ${raw}`,
       at,
-      `${SCHEMA}#/properties/budget`,
+      `${SCHEMA}#/properties/budget`
     );
   }
   return ok(raw as Budget);
@@ -132,6 +136,8 @@ export interface AssertionFields {
   /** Distillation-derived; informational after ratification. The schema places no bounds. */
   readonly precision_seed?: number;
   readonly evidence?: DistillationEvidence;
+  /** The part of the rule a program can decide (ADR-0010). Absent: no judge without a model can rule. */
+  readonly check?: RuleCheck;
 }
 
 export interface InvariantAssertion extends AssertionFields {
@@ -200,6 +206,7 @@ const KNOWN_KEYS = [
   'provenance',
   'precision_seed',
   'evidence',
+  'check',
 ] as const;
 
 function decodeEvidence(raw: unknown, at: string): Parsed<DistillationEvidence | undefined> {
@@ -231,21 +238,22 @@ export function decodeAssertion(raw: unknown, at = ''): Decoded<Assertion> {
   const statement = take(requireString(r, 'statement', at, 8), errors);
   const klass = take(
     requireEnum(r, 'class', ASSERTION_CLASSES, at, `${SCHEMA}#/properties/class`),
-    errors,
+    errors
   );
   const enforcement = take(
     requireEnum(r, 'enforcement', ENFORCEMENTS, at, `${SCHEMA}#/properties/enforcement`),
-    errors,
+    errors
   );
   const status = take(
     requireEnum(r, 'status', ASSERTION_STATUSES, at, `${SCHEMA}#/properties/status`),
-    errors,
+    errors
   );
   const precision = take(parsePrecision(r['precision'], `${at}/precision`), errors);
   const budget = take(parseBudget(r['budget'], `${at}/budget`), errors);
   const halfLife = take(parseDuration(r['half_life'], `${at}/half_life`), errors);
   const precisionSeed = take(optionalNumber(r, 'precision_seed', at), errors);
   const evidence = take(decodeEvidence(r['evidence'], `${at}/evidence`), errors);
+  const check = take(decodeCheck(r['check'], `${at}/check`), errors);
 
   const scopeRaw = take(requireStringArray(r, 'scope', at, 1), errors);
   const scope: PathGlob[] = [];
@@ -275,7 +283,9 @@ export function decodeAssertion(raw: unknown, at = ''): Decoded<Assertion> {
     halfLife === undefined ||
     provenance === undefined
   ) {
-    return err(errors.length > 0 ? errors : [{ code: 'missing-field', message: 'incomplete assertion', at }]);
+    return err(
+      errors.length > 0 ? errors : [{ code: 'missing-field', message: 'incomplete assertion', at }]
+    );
   }
 
   if (!isNonEmpty(scope)) {
@@ -302,6 +312,7 @@ export function decodeAssertion(raw: unknown, at = ''): Decoded<Assertion> {
     provenance,
     ...(precisionSeed !== undefined ? { precision_seed: precisionSeed } : {}),
     ...(evidence !== undefined ? { evidence } : {}),
+    ...(check !== undefined ? { check } : {}),
   };
 
   if (isCandidateId(id)) {
@@ -353,6 +364,7 @@ export function encodeAssertion(a: Assertion): CanonicalObject {
             corroborations:
               a.evidence.corroborations === undefined ? undefined : [...a.evidence.corroborations],
           },
+    check: a.check === undefined ? undefined : encodeCheck(a.check),
   };
 }
 
